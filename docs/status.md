@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: b238e5a · 2026-09-30 16:17 +0300 · 0.16.1: a memory's knowledge/sources/ is archived source material, not checked
+Last change: 63115e9 · 2026-09-30 16:33 +0300 · 0.16.2: company pages start from .brand/; refresh merges the memory's .gitignore
 
 - Released: 0.16.2 on main, 629 tests (`node --test tests/*.test.js`), prompt v18.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
