@@ -395,3 +395,9 @@ test('questions: the member AGENTS.md tells the assistant to write an answer onl
   const agents = fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'memory', 'AGENTS.md'), 'utf8');
   assert.match(agents, /Write the answer only after the member approves its wording/);
 });
+
+// ee46cfe re-added a questions paragraph e1c453f already had.
+test('the memory AGENTS.md states the questions rule once', () => {
+  const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'memory', 'AGENTS.md'), 'utf8');
+  assert.strictEqual(text.split('Questions between members').length - 1, 1);
+});
