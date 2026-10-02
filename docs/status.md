@@ -5,9 +5,9 @@ type: status
 
 # Joserah — status
 
-Last change: f171434 · 2026-10-01 20:37 +0300 · 0.17.3: one job per Tracker row — no summary rows, no merged jobs, updates change the row
+Last change: 2b53a6e · 2026-10-02 17:33 +0300 · 0.17.4: Daily Tracker as handoff — explicit row states, a new day opens a new one, evaluations on pages
 
-- Released: 0.17.3 on main, 664 tests (`node --test tests/*.test.js`), prompt v22.
+- Released: 0.17.4 on main, 668 tests (`node --test tests/*.test.js`), prompt v23.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
 - What changed, per release: [CHANGELOG.md](../CHANGELOG.md).
 - Open: getSecret's terminal-prompt branch is untested (no TTY in the suite); memory `claims.js` lacks the workspace tool's calculation-vs-measurement and conflict checks.
