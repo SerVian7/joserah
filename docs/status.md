@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: (this commit) · 2026-10-03 02:30 +0300 · 0.17.8: stale-report reminder skips past-day reports
+Last change: cb74374 · 2026-10-03 02:30 +0300 · 0.17.8: stale-report reminder skips past-day reports
 
 - Released: 0.17.7 on main, 668 tests (`node --test tests/*.test.js`), prompt v25.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
