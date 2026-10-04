@@ -7,7 +7,7 @@ type: status
 
 Last change: 960aa16 · 2026-10-03 05:08 +0300 · 0.17.9: tracker folds waiting and plans at the top; pages never opened on the owner's screen
 
-- Released: 0.17.7 on main, 668 tests (`node --test tests/*.test.js`), prompt v25.
+- Released: 0.17.10 on main, 683 tests (`node --test tests/*.test.js`), prompt v25.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
 - What changed, per release: [CHANGELOG.md](../CHANGELOG.md).
 - Open: getSecret's terminal-prompt branch is untested (no TTY in the suite); memory `claims.js` lacks the workspace tool's calculation-vs-measurement and conflict checks.
