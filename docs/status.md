@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: 960aa16 · 2026-10-03 05:08 +0300 · 0.17.9: tracker folds waiting and plans at the top; pages never opened on the owner's screen
+Last change: c3dd8ea · 2026-10-04 · 0.17.10: changelog page tool, tracker plans grouped, relay and delivery rules
 
 - Released: 0.17.10 on main, 683 tests (`node --test tests/*.test.js`), prompt v25.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
