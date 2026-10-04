@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: c3dd8ea · 2026-10-04 · 0.17.10: changelog page tool, tracker plans grouped, relay and delivery rules
+Last change: 2f4cfd3 · 2026-10-04 06:10 +0300 · prompt v26: rule-writing guidance reaches workspaces
 
 - Released: 0.17.10 on main, 683 tests (`node --test tests/*.test.js`), prompt v25.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
