@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: a117629 · 2026-10-06 02:01 +0300 · status: T11 merged (T11)
+Last change: bc8240b · 2026-10-06 02:01 +0300 · merge task/t11-home (T11)
 
 - Released: 0.18.1 on main, 889 tests (`node --test tests/*.test.js`), prompt v28.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
