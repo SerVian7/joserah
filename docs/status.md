@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: 12e944f · 2026-10-05 22:28 +0300 · release 0.18.1: crew off by default, the Tracker's one reading order, artifacts switch
+Last change: 8aa6853 · 2026-10-05 22:45 +0300 · local server: research and design spec for review
 
 - Released: 0.18.1 on main, 889 tests (`node --test tests/*.test.js`), prompt v28.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
@@ -46,6 +46,11 @@ Six runs, same model and prompts, crew off vs on; details and caveats: [measurem
   date: 2026-10-05 10:03:27Z–10:05:09Z · by: Builder · source: the j3-on folder run
 
 ## Decisions
+
+- [decision] Joserah local server -> thin Hono/TypeScript server inside the plugin, beside the terminal plugin, driving the user's own Claude Code; Docker self-contained (no host folders) or native; access local/tailnet/internet by setting; OpenRouter later
+  date: 2026-10-05
+  by: owner
+  source: owner, 2026-10-05
 
 - [decision] Everything left for the owner is a Daily Tracker row at once, never only in chat -> in force since 0.17.1
   date: 2026-10-01
