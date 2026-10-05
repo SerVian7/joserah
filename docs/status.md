@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: f94fa1e · 2026-10-05 13:06 +0300 · crew: comparison measured (8.2, 8.3)
+Last change: 0343423 · 2026-10-05 13:16 +0300 · tracker: active work in the strip, one list
 
 - Released: 0.17.10 on main, 683 tests (`node --test tests/*.test.js`), prompt v25.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
