@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: a9dfb59 · 2026-10-05 10:30 +0300 · crew: close spec gaps, implementation plan
+Last change: bf2a846 · 2026-10-05 10:49 +0300 · crew: devMode name confirmed (Stage 0 done)
 
 - Released: 0.17.10 on main, 683 tests (`node --test tests/*.test.js`), prompt v25.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
