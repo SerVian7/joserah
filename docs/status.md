@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: cf3f0f4 · 2026-10-05 23:26 +0300 · platform server spec: three-part platform, engine interface, device runner later
+Last change: 4945765 · 2026-10-05 23:36 +0300 · platform server spec: job safety and records; lessons from earlier projects
 
 - Released: 0.18.1 on main, 889 tests (`node --test tests/*.test.js`), prompt v28.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
