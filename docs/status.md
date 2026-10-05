@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: d4d540f · 2026-10-06 02:34 +0300 · merge task/t13-ingest (T13)
+Last change: f2e00a8 · 2026-10-06 02:44 +0300 · merge task/t14-lint (T14)
 
 - Released: 0.18.1 on main, 889 tests (`node --test tests/*.test.js`), prompt v28.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
