@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: c954e02 · 2026-10-06 03:33 +0300 · merge task/t19-serve (T19; server running on 4747)
+Last change: 2026-10-07 16:16 +0300 · docs
 
 - Released: 0.18.1 on main, 889 tests (`node --test tests/*.test.js`), prompt v28.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
