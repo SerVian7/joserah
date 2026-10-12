@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: 2026-10-07 16:16 +0300 · docs
+Last change: 9745e80 · 2026-10-13 00:42 +0300 · docs: JSON-driven pages design (tracker first, then every page template)
 
 - Released: 0.18.1 on main, 889 tests (`node --test tests/*.test.js`), prompt v28.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
