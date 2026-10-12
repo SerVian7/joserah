@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: fa1031a · 2026-10-13 01:25 +0300 · JSON-driven Tracker (job files, jobs hook, static page); old generator retired
+Last change: 65309fa · 2026-10-13 · server Tracker bridge on job files; crew.js keeps role definitions when the crew is off
 
 - Released: 0.20.0 on main, 818 tests (`node --test tests/*.test.js`), prompt v30.
 - Installed: this machine via the skills-dir junction; other machines are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
