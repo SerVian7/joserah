@@ -64,3 +64,4 @@ Shared viewing beyond the Tailscale-served page; artifact publishing (the Tracke
 5. An agent is paired with its description through the launch call's own result (tool_use_id -> agentId), never by order or time; no entry is ever created for an agent that already finished; a created entry attaches to its row or named project, never loose.
 6. A child line never repeats its parent's name (a leading "<parent>" / "<parent>:" is stripped).
 7. No entry stays "running" after its agent finished: state comes from agent events plus a sweep on every hook event (transcript end, or the job's report written with its done line).
+8. Child lines are visibly nested under their parent band: their own background and indent, distinguishable at a glance from the band and from top-level items (owner, 2026-10-13).
