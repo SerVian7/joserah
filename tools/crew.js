@@ -51,7 +51,9 @@ function template(role) {
 /** The exact text a role's definition should have. */
 function definition(role, { model, effort }) {
   const { description, body } = template(role);
-  return `---\nname: ${role}\ndescription: ${description}\nmodel: ${model}\neffort: ${effort}\n---\n${STAMP}\n\n${body}`;
+  // Haiku only for short bounded jobs: a Haiku role is compacted at the 100k window, past which its price per token rises.
+  const cap = /haiku/i.test(model) ? 'autoCompactWindow: 100000\n' : '';
+  return `---\nname: ${role}\ndescription: ${description}\nmodel: ${model}\neffort: ${effort}\n${cap}---\n${STAMP}\n\n${body}`;
 }
 
 const isOwners = (file) => fs.existsSync(file) && !fs.readFileSync(file, 'utf8').includes(STAMP);
