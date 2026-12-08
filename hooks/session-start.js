@@ -134,11 +134,12 @@ if (principles) parts.push(principles);
 // 0.18.0, crew on: the result lives in a log, not in the reply — a completion
 // notice may land in another conversation than the launcher's (spec "Message
 // protocol"), so the file is written first and the reply is its path + one line.
+const BETWEEN = 'Between agents: English, complete, the fewest words. Material goes into a file and the message carries its path, never the content. The owner\'s own words are quoted as he said them.';
 const NESTING = 'You may open sub-agents of your own under the same rules: a brief each, never two on one folder or file, a checkpoint file for long work.';
 const workerLine = !WORKER ? ''
   : CREW_ON
-    ? `You are a sub-agent dispatched by another session: do the task you were given. Write the result to your log before you reply — the log your brief names, else .joserah/desk/crew/<YYYY-MM-DD>/<your role>/<HHMM>-<short-slug>.md — then reply with that path and one line; a read-only agent replies in text. ${NESTING}\n\n`
-    : `You are a sub-agent dispatched by another session: do the task you were given and report back as text. ${NESTING}\n\n`;
+    ? `You are a sub-agent dispatched by another session: do the task you were given. Write the result to your log before you reply — the log your brief names, else .joserah/desk/crew/<YYYY-MM-DD>/<your role>/<HHMM>-<short-slug>.md — then reply with that path and one line; a read-only agent replies in text. ${BETWEEN} ${NESTING}\n\n`
+    : `You are a sub-agent dispatched by another session: do the task you were given and report back as text. ${BETWEEN} ${NESTING}\n\n`;
 
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
