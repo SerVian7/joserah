@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // 0.13.3: the standing layers reach a session through a plugin-owned CLAUDE.md
 // that @-imports them, not through the SessionStart hook. Measured 2026-09-23:
 // headless CLI 2.1.251 does not load AGENTS.md at all, does load CLAUDE.md and

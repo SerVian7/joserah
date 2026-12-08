@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // 0.15.8 (owner, 2026-09-30): a commit inside projects/ now says
 // which records to update, and the memory reports the pages that fell behind their repo.
 const test = require('node:test');

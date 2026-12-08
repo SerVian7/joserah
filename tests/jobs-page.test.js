@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // templates/jobs: the static Tracker page. Pure rules in node, layout rules in a real browser (Edge/Chrome headless).
 const test = require('node:test'); const assert = require('node:assert');
 const fs = require('fs'); const path = require('path'); const http = require('http');

@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // 0.16.0 (owner, 2026-09-30): on this machine a secret is typed into a small
 // Joserah Vault window, not the assistant's terminal; over SSH it falls back.
 const test = require('node:test');

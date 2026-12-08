@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import '../../../tests/hide-windows.js';
 // Stands in for the claude CLI in tests. Records argv and stdin, writes or deletes files on request,
 // then plays a scripted stream. FAKE_CLAUDE_MODE: ok | deny | budget | crash | hang | turns | echo | resume-fail.
 import fs from 'node:fs';

@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // hooks/crew.js — the crew's payload-reading hook (spec "The Ledger", safety net).
 const test = require('node:test'); const assert = require('node:assert');
 const fs = require('fs'); const path = require('path'); const { spawnSync } = require('child_process');

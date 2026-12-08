@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // Joserah Connect core v2: X25519 pairing with a comparison code, sealed messages, replay checks,
 // address fallback, no secrets out, no wake. Two instances = two temp workspaces on 127.0.0.1:0.
 const test = require('node:test');

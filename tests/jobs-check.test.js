@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // tools/jobs-check.js: schema + rules for a job file, and the once-only journal line when a job is done.
 const test = require('node:test'); const assert = require('node:assert');
 const fs = require('fs'); const path = require('path');

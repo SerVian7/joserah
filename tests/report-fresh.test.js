@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // 0.16.9 (owner, 2026-10-01): a published report is kept current. The Stop
 // hook reads the transcript and holds the turn open once when something
 // changed after the last publish of a report-like artifact.

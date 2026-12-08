@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // Joserah Connect file transfer: small direct push, large offer/accept/refuse, safety. Loopback only.
 const test = require('node:test');
 const assert = require('node:assert');
