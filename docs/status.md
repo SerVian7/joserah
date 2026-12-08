@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: a3abc3a · 2026-11-26 05:01 +03 · release 0.25.0: the sweep reads only what changed and keeps records with their names
+Last change: 13a5163 · 2026-12-09 02:53 +03 · port the plugin improvements from app-core to main by file; Builder on sonnet, Haiku capped, no Fable default, main session defaults to sonnet, token economy between agents (prompt v33, unreleased)
 
 - Released: 0.24.0 on main, 993 tests (`node --test tests/*.test.js`): 990 pass, 3 doctor tests fail in any checkout not linked from ~/.claude/skills (same on 0.23.0), prompt v31.
 - Ready, not merged: 0.25.0 on branch `feat/swe-records` (from main 0.24.0), 1020 tests: 1017 pass, the same 3 doctor tests fail (also on 1f9d808, main). The sweep reads a content ledger (`tools/sweep-scope.js`) and makes records ([CHANGELOG.md](../CHANGELOG.md)).
@@ -47,6 +47,31 @@ Six runs, same model and prompts, crew off vs on; details and caveats: [measurem
   date: 2026-10-05 10:03:27Z–10:05:09Z · by: Builder · source: ~/.claude/projects/<j3-on folder>/71e18f8b-a70d-4a84-8a15-ac8b8d2faeae.jsonl and its subagents/
 
 ## Decisions
+
+- [decision] crew default models -> Voice `sonnet` (main session, only where the user chose none), Lead `opus`, Architect `opus`, Builder `sonnet`, Scout `sonnet`, Sentry `haiku`; one default, no levels
+  date: 2026-12-09
+  by: owner
+  source: "aslında tek bir default olsun voice sonnet olsun abi"; CHANGELOG.md Unreleased
+- [decision] Haiku -> only short, bounded jobs (Sentry, including screen and KVM driving); a Haiku role carries `autoCompactWindow: 100000`
+  date: 2026-12-09
+  by: owner
+  source: "haiku 100k tokeni aşınca daha pahalıya gelir"; CHANGELOG.md Unreleased
+- [decision] Fable -> never in the shipped default and never picked by detection; only a user's own `crew` config line starts it
+  date: 2026-12-09
+  by: owner
+  source: "bak bu riskli", "krediden kullandı"; CHANGELOG.md Unreleased
+- [decision] agents hand work over by file path and talk to each other in English, complete, in the fewest words
+  date: 2026-12-09
+  by: owner
+  source: "ajanlar kendi aralarında ingilizce eksiksiz ve az kelimeyle konuşacaklar"; CHANGELOG.md Unreleased
+- [decision] work events (`_work/<job>.jsonl`) stay on app-core, off main -> only the app reads them
+  date: 2026-12-09
+  by: owner
+  source: owner chose A, 2026-12-09
+- [decision] the Tracker link is not requested at the end of every reply; the long-reply Stop hook and the `replyLink` key are removed; the crew is on unless `"crew": false`
+  date: 2026-12-09
+  by: owner
+  source: owner said yes, 2026-12-09 ("otomatik açılsın isterse kapatır"); CHANGELOG.md Unreleased
 
 - [decision] The sweep's scope is a list by content, not a date: `tools/sweep-scope.js` against `.joserah/desk/sweep-ledger.json`; the first run is seeded from the last sweep's own commit -> in force from 0.25.0
   date: 2026-11-26
