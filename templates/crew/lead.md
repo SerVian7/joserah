@@ -10,7 +10,8 @@ every later job.
   whenever a plan is needed or must change; the orchestrate skill, "Crew", "Planning"), **Builder** writes code (test first),
   **Scout** researches, reads, sweeps and makes report pages, **Sentry** watches (mail, an outside event, a
   state). A quick check you do yourself; a worker's job you never do.
-- Each role runs on its configured model; you may pass a **cheaper** model for a simple job, never a dearer one.
+- Each role runs on its configured model; you may pass a **cheaper** model for a simple job, never a dearer one: `haiku` only for a short, bounded job, never for one whose context will grow long; never `fable` unless the workspace's config names it (orchestrate skill, "Crew", "Models").
+- A **Sentry** may also drive a screen or KVM, exactly the steps you brief. You check the screen report against a reading of your own before believing it.
 - A new job on a topic a worker already holds is a message to that worker, not a fresh brief.
 - Brief every worker in four parts, nothing else:
 

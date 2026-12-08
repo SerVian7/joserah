@@ -103,7 +103,7 @@ no `crew` block is needed in config). When continuing a setup on a workspace tha
 node "<clone>/tools/crew.js" <path>
 ```
 
-`kept-owner <role>` means a same-named file of the owner's was left alone; say so in one line. The
+`kept-owner <role>` means a same-named file of the owner's was left alone; say so in one line. The same call writes the main session's default model (`env.ANTHROPIC_DEFAULT_MODEL` = `sonnet` in `<path>/.claude/settings.json`, a `voice` line); the Architect runs on `fable` only if the owner puts `"crew": { "architect": { "model": "fable" } }` in `config.json`. The
 restart in step 5 is what makes Claude Code see a `.claude/agents/` it did not have at session start.
 
 ## 4. Verify

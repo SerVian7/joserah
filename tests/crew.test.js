@@ -247,3 +247,17 @@ test('Fable is opt-in by one config line, keeps the crew on, and survives a seco
   }
   assert.strictEqual(fs.readFileSync(p, 'utf8'), before, 'the crew block of config.json is unchanged');
 });
+
+test('Sentry carries the screen and KVM duty and Lead the rules that keep Haiku short and Fable out', (t) => {
+  const dir = ws(t);
+  runTool('crew.js', [dir]);
+  const sentry = fs.readFileSync(agent(dir, 'sentry'), 'utf8');
+  assert.match(sentry, /screen/i);
+  assert.match(sentry, /KVM/);
+  assert.match(sentry, /look, act, look again/);
+  assert.match(sentry, /exactly the steps (the|your) brief/);
+  const lead = fs.readFileSync(agent(dir, 'lead'), 'utf8');
+  assert.match(lead, /`haiku` only for a short, bounded job/);
+  assert.match(lead, /never `fable` unless the workspace's config names it/);
+  assert.match(lead, /checks? (its|the) screen report against a reading of (its|your) own before (it )?believ/i);
+});

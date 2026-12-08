@@ -42,7 +42,7 @@ read the weight off it at a glance, without opening anything. With the crew on t
 its role instead (`Scout: …`), which implies the tier.
 
 **With the crew off, default inline.** An agent is for heavy reading only — web research, multi-file code, sweeps —
-on the cheapest model that fits. Related jobs go to one agent, not several; an agent is resumed by
+on the cheapest model that fits (`haiku` only for a short, bounded job). Related jobs go to one agent, not several; an agent is resumed by
 message on the same topic instead of a fresh brief. Truly independent pieces may run in parallel,
 each with its own files; rule 6 (the machine's capacity) bounds how many. Near ~300k of context the
 main session leaves a handoff and a new chat continues.
@@ -88,12 +88,12 @@ fixed crew does the work, each role on the model and effort its generated defini
 
 | Role | Does | Default tier |
 |---|---|---|
-| **Voice** (the main session) | Talks to the owner and only talks: answers a one-lookup question itself, talks through and records what the owner tells, comments on or gives feedback about (that is not a work order: work goes to Lead or any agent only when the owner asks for work to be done), keeps the Daily Tracker (its job files), relays to and from Lead. Never prepares a page, researches, plans or edits another file. | the session's own model |
+| **Voice** (the main session) | Talks to the owner and only talks: answers a one-lookup question itself, talks through and records what the owner tells, comments on or gives feedback about (that is not a work order: work goes to Lead or any agent only when the owner asks for work to be done), keeps the Daily Tracker (its job files), relays to and from Lead. Never prepares a page, researches, plans or edits another file. | `sonnet` where the user chose no model (the plugin's session default); else the user's own |
 | **Lead** | Manager and brain, one per conversation: turns the request into jobs, briefs the workers, checks every result, keeps the Ledger, writes the journal line and Distill. Never addresses the owner. | medium |
 | **Architect** | Plans and designs when Lead opens it (see Planning below); plans, decides and stops. | heavy; extreme with the owner told first |
-| **Builder** | Code: test first, the change, the commit. | heavy |
+| **Builder** | Code: test first, the change, the commit. | medium |
 | **Scout** | Research, reading, sweeps, report pages (Case research, Trail, Wrap content). | medium |
-| **Sentry** | Watch duty: mail checks, an outside event, a polled state. Reports what it saw and stops. | simple |
+| **Sentry** | Watch duty: mail checks, an outside event, a polled state; and screen work through the workspace's screen or KVM tool (look, act, look again; BIOS keys; watching a boot), exactly the steps briefed. Reports what it saw and stops. The agent that opened a Sentry checks its screen report against a reading of its own before believing it. | simple |
 
 - **Who talks to whom.** Owner ↔ Voice ↔ Lead ↔ workers. A worker never addresses Voice or the owner.
   Any worker may open sub-workers under the same brief template and rules, and answers for them.
@@ -102,7 +102,7 @@ fixed crew does the work, each role on the model and effort its generated defini
   for every later job; one at a time. Near ~300k of context Lead brings its Ledger fully up to date and says
   so; Voice opens a fresh Lead whose brief is the Ledger's path. A finished worker is resumed for the next job
   on its topic rather than briefed fresh.
-- **Models.** Lead may pass a cheaper model for a simple job, never a dearer one than the role's.
+- **Models.** Defaults, set once for the whole crew: lead `opus`, architect `opus`, builder `sonnet`, scout `sonnet`, sentry `haiku`; the main session `sonnet` where the user chose none. Lead may pass a cheaper model for a simple job, never a dearer one than the role's. `haiku` only for a short, bounded job (a check, a poll, a screen step), never for a job whose context will grow long. `fable` only where the workspace's config names it (`"crew": { "architect": { "model": "fable" } }`): it can bill the user's paid credits, so it is never part of a default and Lead never passes `fable` on its own.
 - **Messages are one line plus a file path**; the work lives in files. Worker → Lead and Lead → Voice:
   `done · <result> · <report path or link>`; Lead's start line `started: <role> <job> · agent <id> · <model> <effort> · <log path>`;
   something only the owner can settle `owner · <decision|sign-in|connection|approval>: <what> · <link>`.
