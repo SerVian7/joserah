@@ -20,7 +20,7 @@ test('no crew key means on (owner, 2026-11-23); crew true is on with defaults, d
 test('per-role override keeps the other field and the other roles', () => {
   const c = resolveCrew({ crew: { scout: { effort: 'low' } } });
   assert.deepStrictEqual(c.roles.scout, { model: 'sonnet', effort: 'low' });
-  assert.deepStrictEqual(c.roles.builder, { model: 'opus', effort: 'high' });
+  assert.deepStrictEqual(c.roles.builder, { model: 'sonnet', effort: 'high' });
 });
 
 test('crew false and enabled false switch it off', () => {
@@ -200,4 +200,50 @@ test('the dispatch rule says talk about a topic is not a work order', () => {
     assert.match(text, rule, `${f} lacks the rule`);
     assert.ok(!/every other job goes to Lead/.test(text), `${f} still says every other job goes to Lead`);
   }
+});
+
+// Default models (owner, 2026-12-09): Lead and Architect opus, Builder and Scout sonnet, Sentry the one Haiku role.
+test('default models: Builder sonnet, Lead and Architect opus, Scout sonnet, Sentry haiku', (t) => {
+  const c = resolveCrew({}).roles;
+  assert.deepStrictEqual(c.builder, { model: 'sonnet', effort: 'high' });
+  assert.deepStrictEqual(c.lead, { model: 'opus', effort: 'medium' });
+  assert.deepStrictEqual(c.architect, { model: 'opus', effort: 'high' });
+  assert.deepStrictEqual(c.scout, { model: 'sonnet', effort: 'medium' });
+  assert.deepStrictEqual(c.sentry, { model: 'haiku', effort: 'low' });
+  const dir = ws(t);
+  runTool('crew.js', [dir]);
+  const model = (r) => fs.readFileSync(agent(dir, r), 'utf8').match(/\nmodel: (\S+)\n/)[1];
+  assert.deepStrictEqual(['lead', 'architect', 'builder', 'scout', 'sentry'].map(model), ['opus', 'opus', 'sonnet', 'sonnet', 'haiku']);
+});
+
+test('Haiku only for short bounded jobs: Sentry is the one default, and a Haiku role is capped at a 100k window', (t) => {
+  const c = resolveCrew({}).roles;
+  assert.deepStrictEqual(ROLES.filter((r) => /haiku/i.test(c[r].model)), ['sentry']);
+  const dir = ws(t);
+  runTool('crew.js', [dir]);
+  assert.match(fs.readFileSync(agent(dir, 'sentry'), 'utf8'), /\nautoCompactWindow: 100000\n/);
+  for (const r of ['lead', 'architect', 'builder', 'scout']) assert.doesNotMatch(fs.readFileSync(agent(dir, r), 'utf8'), /autoCompactWindow/, r);
+  // a role overridden to haiku gets the cap, a role moved to another model loses it
+  const p = path.join(dir, '.joserah', 'config.json');
+  const cfg = JSON.parse(fs.readFileSync(p, 'utf8')); cfg.crew = { scout: { model: 'haiku' }, sentry: { model: 'sonnet' } };
+  fs.writeFileSync(p, JSON.stringify(cfg));
+  runTool('crew.js', [dir]);
+  assert.match(fs.readFileSync(agent(dir, 'scout'), 'utf8'), /\nautoCompactWindow: 100000\n/);
+  assert.doesNotMatch(fs.readFileSync(agent(dir, 'sentry'), 'utf8'), /autoCompactWindow/);
+});
+
+test('Fable is opt-in by one config line, keeps the crew on, and survives a second generate (what /joserah:update runs)', (t) => {
+  assert.strictEqual(resolveCrew({ crew: { architect: { model: 'fable' } } }).enabled, true);
+  const dir = ws(t);
+  runTool('crew.js', [dir]);
+  assert.match(fs.readFileSync(agent(dir, 'architect'), 'utf8'), /\nmodel: opus\n/, 'an older stamped file says opus');
+  const p = path.join(dir, '.joserah', 'config.json');
+  const cfg = JSON.parse(fs.readFileSync(p, 'utf8')); cfg.crew = { architect: { model: 'fable' } };
+  fs.writeFileSync(p, JSON.stringify(cfg, null, 2));
+  const before = fs.readFileSync(p, 'utf8');
+  for (let i = 0; i < 2; i++) {
+    assert.strictEqual(runTool('crew.js', [dir]).status, 0);
+    assert.match(fs.readFileSync(agent(dir, 'architect'), 'utf8'), /\nmodel: fable\n/);
+  }
+  assert.strictEqual(fs.readFileSync(p, 'utf8'), before, 'the crew block of config.json is unchanged');
 });

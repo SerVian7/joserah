@@ -12,7 +12,7 @@ const EFFORTS = ['low', 'medium', 'high'];
 const FIELDS = ['model', 'effort'];
 const DEFAULTS = {
   lead: { model: 'opus', effort: 'medium' }, architect: { model: 'opus', effort: 'high' },
-  builder: { model: 'opus', effort: 'high' }, scout: { model: 'sonnet', effort: 'medium' },
+  builder: { model: 'sonnet', effort: 'high' }, scout: { model: 'sonnet', effort: 'medium' },
   sentry: { model: 'haiku', effort: 'low' },
 };
 
