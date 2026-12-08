@@ -118,31 +118,14 @@ test('nested agents keep their own parent: Lead > part > helper all in _agents.j
   assert.strictEqual(agents(d).S1.parent, 'P1'); assert.strictEqual(agents(d).S1.job, 'b');
 });
 
-test('a crew worker\'s web fetch and command each append one work line (R-A16) to _work/<job>.jsonl, secrets redacted', (t) => {
+test('a crew worker tool call writes no work-event folder, only the agents file', (t) => {
   const d = mk(t);
   hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a'));
   const me = { session_id: S, agent_id: 'A1', agent_type: 'builder' };
   hook(d, 'post-tool-use', { ...me, tool_name: 'WebFetch', tool_input: { url: 'https://example.com/page', prompt: 'p' }, tool_response: {} });
-  hook(d, 'post-tool-use', { ...me, tool_name: 'Bash', tool_input: { command: 'ls' }, tool_response: { stdout: 'one\ntwo\nthree\nfour\ntoken=ghp_abcdefghijklmnopqrstuvwxyz0123456789' } });
-  hook(d, 'post-tool-use', { session_id: S, agent_id: 'X9', agent_type: 'general-purpose', tool_name: 'WebFetch', tool_input: { url: 'https://other.example/' } });
-  const lines = fs.readFileSync(path.join(d, '.joserah', 'desk', 'jobs', '_work', 'a.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.kind !== 'stage');
-  assert.equal(lines.filter((l) => l.kind !== 'stage').length, 2);
-  assert.deepStrictEqual({ ...lines[0], at: undefined }, { at: undefined, job: 'a', step: 'A1', title: 'x', kind: 'item', label: 'https://example.com/page', host: 'example.com' });   // named by the work, not the role
-  assert.strictEqual(lines[1].kind, 'out'); assert.strictEqual(lines[1].step, 'A1');
-  assert.strictEqual(lines[1].lines.length, 3); assert.strictEqual(lines[1].lines[0], 'three');
-  assert.doesNotMatch(JSON.stringify(lines[1]), /ghp_abcdefghij/);
-});
-
-test('Addition 12: a crew worker writing or reading a picture appends an item line carrying that file as its image; other files do not', (t) => {
-  const d = mk(t);
-  hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a'));
-  const me = { session_id: S, agent_id: 'A1', agent_type: 'builder' };
-  const f = path.join(d, 'projects', 'P', 'logo.svg');
-  hook(d, 'post-tool-use', { ...me, tool_name: 'Write', tool_input: { file_path: f, content: '<svg/>' } });
-  hook(d, 'post-tool-use', { ...me, tool_name: 'Read', tool_input: { file_path: path.join(d, 'shot.PNG') } });
-  hook(d, 'post-tool-use', { ...me, tool_name: 'Write', tool_input: { file_path: path.join(d, 'notes.md'), content: 'x' } });
-  const lines = fs.readFileSync(path.join(d, '.joserah', 'desk', 'jobs', '_work', 'a.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.kind !== 'stage');
-  assert.deepStrictEqual(lines.map((l) => [l.kind, l.label, l.image]), [['item', 'logo.svg', f], ['item', 'shot.PNG', path.join(d, 'shot.PNG')]]);
+  hook(d, 'post-tool-use', { ...me, tool_name: 'Bash', tool_input: { command: 'ls' }, tool_response: { stdout: 'one\ntwo' } });
+  assert.deepStrictEqual(fs.readdirSync(path.join(d, '.joserah', 'desk', 'jobs'), { withFileTypes: true }).filter((e) => e.isDirectory()), []);
+  assert.strictEqual(agents(d).A1.state, 'work');
 });
 
 test('a worker writing its own report log goes idle while the agent keeps running; another role log does not', (t) => {
@@ -222,32 +205,4 @@ test('an entry made before tasks were kept is named once from its launch meta on
   fs.writeFileSync(path.join(d, '.joserah', 'desk', 'jobs', '_agents.json'), JSON.stringify({ A7: { job: 'a', role: 'builder', state: 'work', since: '2026-10-13T08:59:00.000Z' } }));
   hook(d, 'post-tool-use', { ...base, agent_type: 'builder', tool_name: 'Read', tool_input: {} });
   assert.strictEqual(agents(d).A7.task, 'Link shelf');
-});
-
-// Stage events (R-A16): what a worker does sets its stage, only when it changes; its own .progress line wins.
-const workOf = (d) => { try { return fs.readFileSync(path.join(d, '.joserah', 'desk', 'jobs', '_work', 'a.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
-test('a crew worker\'s stage follows what it does: a stage line only when the activity changes, `of` its activities so far', (t) => {
-  const d = mk(t);
-  hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a'));
-  const me = { session_id: S, agent_id: 'A1', agent_type: 'builder' };
-  for (const tool of ['Read', 'Grep', 'Edit', 'Read']) hook(d, 'post-tool-use', { ...me, tool_name: tool, tool_input: { file_path: path.join(d, 'f.ts') } });
-  const st = workOf(d).filter((l) => l.kind === 'stage');
-  assert.deepStrictEqual(st.map((l) => [l.key, l.of.map((x) => x.key).join(',')]), [['read', 'read'], ['write', 'read,write'], ['read', 'read,write']]);
-  assert.strictEqual(st[1].of[1].label, 'Yazıyor'); assert.strictEqual(st[0].step, 'A1');
-});
-
-test('a worker states its own stage in its .progress checkpoint (Write or a shell append); from then on it wins over the activity', (t) => {
-  const d = mk(t);
-  hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a'));
-  const me = { session_id: S, agent_id: 'A1', agent_type: 'builder' };
-  const dir = path.join(d, '.joserah', 'desk', 'crew', '2026-11-13', 'builder'); fs.mkdirSync(dir, { recursive: true });
-  const f = path.join(dir, '1640-x.progress');
-  fs.writeFileSync(f, '1650 start: read the code\n1655 stage 2/4: link shelf\n');
-  hook(d, 'post-tool-use', { ...me, tool_name: 'Write', tool_input: { file_path: f, content: 'x' } });
-  hook(d, 'post-tool-use', { ...me, tool_name: 'Read', tool_input: { file_path: path.join(d, 'g.ts') } });
-  fs.appendFileSync(f, '1700 link shelf: committed\nstage 3/4: stage events\n');
-  hook(d, 'post-tool-use', { ...me, tool_name: 'Bash', tool_input: { command: `echo "stage 3/4: stage events" >> "${f.split(path.sep).join('/')}"` }, tool_response: { stdout: '' } });
-  const w = workOf(d).filter((l) => l.kind === 'stage' || l.kind === 'progress');
-  assert.deepStrictEqual(w.map((l) => (l.kind === 'stage' ? `stage ${l.key}/${l.of.length}` : `progress ${l.done}/${l.of} ${l.unit}`)), ['stage s2/4', 'progress 1/4 aşama', 'stage s3/4', 'progress 2/4 aşama']);
-  assert.strictEqual(w[0].of[1].label, 'link shelf'); assert.strictEqual(w[2].of[2].label, 'stage events');
 });

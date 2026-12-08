@@ -24,7 +24,6 @@ const { findWorkspace, readConfig } = require('./lib/workspace');
 const { ROLES } = require('../tools/lib/crew-config');
 const J = require('../tools/jobs-check');
 const { redact } = require('./lib/redactions');
-const { activityStage, progressLines } = require('./lib/work-stage');
 
 const EVENTS = ['pre-tool-use', 'post-tool-use', 'subagent-start', 'subagent-stop'];
 const QUIET_MS = 10 * 60 * 1000;
@@ -128,59 +127,6 @@ function adopt(root, input, agents, agent) {
   agents[agent] = { job: slug, role, state: 'work', since: now().toISOString(), ...taskOf(meta.description), ...(model ? { model } : {}), ...(p && p.effort ? { effort: p.effort } : {}), ...(id(meta.parentAgentId) ? { parent: meta.parentAgentId } : {}), transcript: f };
 }
 
-// ---- work events (R-A16): what a crew worker is doing, for the screen's job visual -------------
-const WORK_MAX = 2048;
-/** The worker's own .progress checkpoint, when this call wrote it: a Write/Edit of it, or a command naming its absolute path. */
-function progressFile(root, input) {
-  const ti = input.tool_input || {};
-  const named = ['Write', 'Edit', 'MultiEdit'].includes(input.tool_name) ? [ti.file_path]
-    : ['Bash', 'PowerShell'].includes(input.tool_name) && typeof ti.command === 'string' ? (ti.command.match(/[^\s"'`<>|;]+\.progress\b/g) || []) : [];
-  const crew = path.join(root, '.joserah', 'desk', 'crew').toLowerCase() + path.sep;
-  for (const p of named) {
-    if (typeof p !== 'string' || !p.endsWith('.progress') || !path.isAbsolute(p)) continue;
-    const abs = path.resolve(p);
-    if (abs.toLowerCase().startsWith(crew)) return abs;
-  }
-  return null;
-}
-/**
- * Stage lines first: the stage the worker states in its .progress checkpoint (once it has, it wins), else the activity of
- * this call when it changed (hooks/lib/work-stage.js). Then a web fetch -> `item`, a command -> `out` (its last 3 output
- * lines, redacted). All appended to _work/<job>.jsonl.
- */
-function workLine(root, input, e, agent) {
-  const ti = input.tool_input || {}; const tr = input.tool_response;
-  const base = { at: now().toISOString(), job: e.job, step: agent, title: e.task || e.role };
-  const out = [];
-  const pf = progressFile(root, input);
-  if (pf) {
-    let text = ''; try { text = fs.readFileSync(pf, 'utf8').slice(-64 * 1024); } catch { /* gone */ }
-    const r = progressLines(text), sig = JSON.stringify(r);
-    if (r.stage) e.declared = true;
-    if (sig !== e.decl) { e.decl = sig; for (const l of [r.stage, r.progress]) if (l) out.push({ ...base, ...l }); }
-  } else if (!e.declared) {
-    const st = { act: e.act, acts: e.acts }; const l = activityStage(input.tool_name, st);
-    if (l) { e.act = st.act; e.acts = st.acts; out.push({ ...base, ...l }); }
-  }
-  let line = null;
-  const file = typeof ti.file_path === 'string' ? ti.file_path : '';
-  if (['Write', 'Edit', 'Read'].includes(input.tool_name) && /\.(svg|png|jpe?g|webp)$/i.test(file)) {
-    line = { ...base, kind: 'item', label: path.basename(file).slice(0, 200), image: file };   // a real picture of the work (Addition 12)
-  } else if (input.tool_name === 'WebFetch' && typeof ti.url === 'string') {
-    let host = ''; try { host = new URL(ti.url).hostname; } catch { /* not an address */ }
-    line = { ...base, kind: 'item', label: redact(ti.url.slice(0, 300)).text, ...(host ? { host } : {}) };
-  } else if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell') {
-    const raw = typeof tr === 'string' ? tr : tr && typeof tr === 'object' ? [tr.stdout, tr.stderr, tr.output].filter((x) => typeof x === 'string').join('\n') : '';
-    const lines = redact(raw).text.split(/\r?\n/).filter((l) => l.trim()).slice(-3).map((l) => l.slice(0, 200));
-    if (lines.length) line = { ...base, kind: 'out', lines };
-  }
-  if (line) out.push(line);
-  const text = out.map((l) => JSON.stringify(l)).filter((x) => Buffer.byteLength(x) <= WORK_MAX).map((x) => x + '\n').join('');
-  if (!text) return;
-  const dir = path.join(jobsDir(root), '_work');
-  try { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, `${e.job}.jsonl`), text); } catch { /* best effort */ }
-}
-
 function setState(e, state) { if (e.state !== state) { e.state = state; e.since = now().toISOString(); } }
 
 /** Mutates `agents` for this event; returns warning lines for the writer. */
@@ -235,7 +181,6 @@ function apply(event, root, input, agents) {
       if (m && agent && agents[agent] && agents[agent].role === m[1] && roleOf(input.agent_type) === m[1]) setState(agents[agent], 'idle');
     }
     const e = agent && agents[agent];
-    if (e) workLine(root, input, e, agent);
     if (e && e.state === 'work') { // context size, at most once a minute per agent
       const t = now().getTime();
       if (!(t - (e.ctxRead || 0) < CTX_EVERY_MS && t >= (e.ctxRead || 0))) {
