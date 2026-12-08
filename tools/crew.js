@@ -24,6 +24,9 @@
  *
  * With the crew off it writes and removes nothing (`skipped-off <role>`): existing definitions stay as they are.
  *
+ * The main session's default model line (tools/lib/voice-model.js) is written to .claude/settings.json by the same
+ * call; its result is one more stdout line, `wrote|ok|kept-owner|removed|drift voice`, when it is in play.
+ *
  * One line per role on stdout: `wrote|ok|kept-owner|skipped-off|drift <role>`
  * (`ok` only with --check). Exit 0 on success or a clean check; 1 on a
  * config error (its message, naming the key, on stderr), on drift with
@@ -34,6 +37,7 @@ const fs = require('fs');
 const path = require('path');
 const { findWorkspace, readConfig } = require('../hooks/lib/workspace');
 const { resolveCrew, ROLES } = require('./lib/crew-config');
+const { applyVoiceDefault } = require('./lib/voice-model');
 
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
 const STAMP = '<!-- joserah:crew generated from config; do not hand-edit -->';
@@ -67,9 +71,11 @@ const isOwners = (file) => fs.existsSync(file) && !fs.readFileSync(file, 'utf8')
  */
 function generate(root, { check = false, cfg } = {}) {
   const crew = resolveCrew((cfg === undefined ? readConfig(root) : cfg) || {});
-  // Off: nothing is written and nothing is deleted: the owner may keep the switch off and still use the roles (2026-10-13).
-  if (!crew.enabled) return ROLES.map((role) => ({ role, action: 'skipped-off' }));
-  return ROLES.map((role) => {
+  // The main session's default model line (tools/lib/voice-model.js): written with the crew on, taken out again when it goes off.
+  const voice = applyVoiceDefault(root, { check, enabled: crew.enabled });
+  // Off: no definition is written or deleted: the owner may keep the switch off and still use the roles (2026-10-13).
+  if (!crew.enabled) return withVoice(ROLES.map((role) => ({ role, action: 'skipped-off' })), voice);
+  return withVoice(ROLES.map((role) => {
     const file = agentPath(root, role);
     if (isOwners(file)) return { role, action: 'kept-owner' };
     const text = definition(role, crew.roles[role]);
@@ -80,8 +86,11 @@ function generate(root, { check = false, cfg } = {}) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text, 'utf8');
     return { role, action: 'wrote' };
-  });
+  }), voice);
 }
+
+// The per-role results stay an array of five; the voice result rides along as a property.
+const withVoice = (results, voice) => Object.assign(results, { voice });
 
 function main(argv) {
   const target = argv.find((a) => !a.startsWith('--'));
@@ -98,7 +107,8 @@ function main(argv) {
     return 1;
   }
   for (const { role, action } of results) process.stdout.write(`${action} ${role}\n`);
-  return results.some((r) => r.action === 'drift') ? 1 : 0;
+  if (results.voice.action !== 'skipped') process.stdout.write(`${results.voice.action} voice\n`);
+  return results.some((r) => r.action === 'drift') || results.voice.action === 'drift' ? 1 : 0;
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

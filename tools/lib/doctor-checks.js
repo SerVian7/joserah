@@ -689,6 +689,8 @@ const CHECKS = [
       if (drift.length) return check('crew definitions current', false, `${drift.join(', ')} — run crew.js`);
       const owners = results.filter((r) => r.action === 'kept-owner').map((r) => r.role);
       if (owners.length) return warn('crew definitions current', `the owner's own file under a crew role name: ${owners.join(', ')}`);
+      // The main session's default model line (tools/lib/voice-model.js): a warning, not a failure; crew.js writes it.
+      if (results.voice && results.voice.action === 'drift') return warn('crew definitions current', 'the main session\'s default model line is not in .claude/settings.json yet — run crew.js');
       return check('crew definitions current', true, `${results.length} definitions`);
     },
   },
