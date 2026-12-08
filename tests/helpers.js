@@ -64,7 +64,7 @@ function fakeMarketplace(t, version, mutate, { pluginVersion = null } = {}) {
   return configDir;
 }
 
-// The crew is off by default (owner, 2026-10-05); a test about the crew switches it on.
+// The crew is on by default (owner, 2026-11-23); this sets `crew: true` explicitly and generates the definitions.
 function crewOn(dir) {
   const p = path.join(dir, '.joserah', 'config.json');
   fs.writeFileSync(p, JSON.stringify({ ...JSON.parse(fs.readFileSync(p, 'utf8')), crew: true }, null, 2) + '\n');

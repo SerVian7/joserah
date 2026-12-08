@@ -33,6 +33,7 @@ test('two agents started together: each pairs to its own job through its tool_us
   assert.strictEqual(a.A1.job, 'a'); assert.strictEqual(a.A1.role, 'builder'); assert.strictEqual(a.A1.state, 'work');
   assert.strictEqual(a.A1.model, 'sonnet'); assert.strictEqual(a.A1.effort, 'medium');
   assert.strictEqual(a.A2.job, 'b'); assert.strictEqual(a.A2.model, 'claude-sonnet-5-5');
+  assert.strictEqual(a.A1.task, 'Fix it'); assert.strictEqual(a.A2.task, 'Check it');   // the part of the work, its job tag dropped
   hook(d, 'subagent-stop', start('A2', 'scout'));
   assert.strictEqual(agents(d).A2.state, 'idle'); assert.strictEqual(agents(d).A1.state, 'work');
 });
@@ -63,6 +64,85 @@ test('a foreground agent that already finished never gets an entry', (t) => {
   hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'subagent-start', start('A1')); hook(d, 'subagent-stop', start('A1'));
   hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a', 'builder', 'completed'));
   assert.deepStrictEqual(agents(d), {});
+});
+
+// A worker launched in the foreground (every worker Lead starts) has no PostToolUse until it ends, and a worker
+// resumed by SendMessage has none at all: its own events pair it, through its launch meta (toolUseId, description).
+const metaAgent = (d, id, meta) => {
+  const sub = path.join(d, 'tr', S, 'subagents'); fs.mkdirSync(sub, { recursive: true });
+  fs.writeFileSync(path.join(sub, `agent-${id}.meta.json`), JSON.stringify(meta));
+  return { session_id: S, transcript_path: path.join(d, 'tr', S + '.jsonl'), agent_id: id };
+};
+test('a foreground worker counts from its start: paired by the toolUseId in its launch meta', (t) => {
+  const d = mk(t);
+  hook(d, 'pre-tool-use', pre('tu1', 'x job:a', 'builder', { model: 'opus' }));
+  const base = metaAgent(d, 'A1', { agentType: 'builder', description: 'x', toolUseId: 'tu1', requestShape: 'foreground', parentAgentId: 'L1' });
+  hook(d, 'subagent-start', { ...base, agent_type: 'builder' });
+  let a = agents(d);
+  assert.strictEqual(a.A1 && a.A1.parent, 'L1');   // a Lead waiting on it stays counted (server agentCounts)
+  assert.strictEqual(a.A1 && a.A1.job, 'a'); assert.strictEqual(a.A1.state, 'work'); assert.strictEqual(a.A1.model, 'opus');
+  hook(d, 'subagent-stop', { ...base, agent_type: 'builder' });
+  hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a', 'builder', 'completed'));
+  a = agents(d); assert.strictEqual(Object.keys(a).length, 1); assert.strictEqual(a.A1.state, 'idle');
+});
+test('a finished worker resumed by message, or one already running, is adopted from its meta description', (t) => {
+  const d = mk(t);
+  const base = metaAgent(d, 'A2', { agentType: 'architect', description: 'Plan job:b', toolUseId: 'gone', finished: true });
+  hook(d, 'subagent-start', { ...base, agent_type: 'architect' });
+  assert.strictEqual(agents(d).A2.job, 'b'); assert.strictEqual(agents(d).A2.role, 'architect'); assert.strictEqual(agents(d).A2.task, 'Plan');
+  const run = metaAgent(d, 'A3', { agentType: 'builder', description: 'Build job:a', toolUseId: 'old', model: 'claude-opus-5-5' });
+  hook(d, 'post-tool-use', { ...run, agent_type: 'builder', tool_name: 'Read', tool_input: {} });
+  assert.strictEqual(agents(d).A3.state, 'work'); assert.strictEqual(agents(d).A3.model, 'claude-opus-5-5');
+  const gp = metaAgent(d, 'A4', { agentType: 'general-purpose', description: 'helper job:a' });
+  hook(d, 'subagent-start', { ...gp, agent_type: 'general-purpose' });
+  const none = metaAgent(d, 'A5', { agentType: 'builder', description: 'no token' });
+  hook(d, 'subagent-start', { ...none, agent_type: 'builder' });
+  assert.deepStrictEqual(Object.keys(agents(d)).sort(), ['A2', 'A3']);
+});
+
+test('nested agents keep their own parent: Lead > part > helper all in _agents.json (S16c)', (t) => {
+  const d = mk(t);
+  const lead = metaAgent(d, 'L1', { agentType: 'lead', description: 'Run the wave job:a', toolUseId: 't0', spawnDepth: 1 });
+  const part = metaAgent(d, 'P1', { agentType: 'builder', description: 'Build the part job:a', toolUseId: 't1', parentAgentId: 'L1', spawnDepth: 2 });
+  const help = metaAgent(d, 'H1', { agentType: 'general-purpose', description: 'Read the docs', toolUseId: 't2', parentAgentId: 'P1', spawnDepth: 3 });
+  hook(d, 'subagent-start', { ...lead, agent_type: 'lead' });
+  hook(d, 'subagent-start', { ...part, agent_type: 'builder' });
+  hook(d, 'subagent-start', { ...help, agent_type: 'general-purpose' });
+  const a = agents(d);
+  assert.deepStrictEqual(Object.keys(a).sort(), ['H1', 'L1', 'P1']);
+  assert.strictEqual(a.L1.parent, undefined); assert.strictEqual(a.P1.parent, 'L1'); assert.strictEqual(a.H1.parent, 'P1');
+  assert.strictEqual(a.H1.job, 'a'); assert.strictEqual(a.H1.role, 'general-purpose'); assert.strictEqual(a.H1.task, 'Read the docs'); assert.strictEqual(a.H1.state, 'work');
+  // an agent a part launches in the background, paired by its PostToolUse, names the part as its parent
+  hook(d, 'pre-tool-use', { ...pre('tu9', 'Check it job:b', 'scout'), agent_id: 'P1', agent_type: 'builder' });
+  hook(d, 'post-tool-use', { ...post('tu9', 'S1', 'Check it job:b', 'scout'), agent_id: 'P1', agent_type: 'builder' });
+  assert.strictEqual(agents(d).S1.parent, 'P1'); assert.strictEqual(agents(d).S1.job, 'b');
+});
+
+test('a crew worker\'s web fetch and command each append one work line (R-A16) to _work/<job>.jsonl, secrets redacted', (t) => {
+  const d = mk(t);
+  hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a'));
+  const me = { session_id: S, agent_id: 'A1', agent_type: 'builder' };
+  hook(d, 'post-tool-use', { ...me, tool_name: 'WebFetch', tool_input: { url: 'https://example.com/page', prompt: 'p' }, tool_response: {} });
+  hook(d, 'post-tool-use', { ...me, tool_name: 'Bash', tool_input: { command: 'ls' }, tool_response: { stdout: 'one\ntwo\nthree\nfour\ntoken=ghp_abcdefghijklmnopqrstuvwxyz0123456789' } });
+  hook(d, 'post-tool-use', { session_id: S, agent_id: 'X9', agent_type: 'general-purpose', tool_name: 'WebFetch', tool_input: { url: 'https://other.example/' } });
+  const lines = fs.readFileSync(path.join(d, '.joserah', 'desk', 'jobs', '_work', 'a.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.kind !== 'stage');
+  assert.equal(lines.filter((l) => l.kind !== 'stage').length, 2);
+  assert.deepStrictEqual({ ...lines[0], at: undefined }, { at: undefined, job: 'a', step: 'A1', title: 'x', kind: 'item', label: 'https://example.com/page', host: 'example.com' });   // named by the work, not the role
+  assert.strictEqual(lines[1].kind, 'out'); assert.strictEqual(lines[1].step, 'A1');
+  assert.strictEqual(lines[1].lines.length, 3); assert.strictEqual(lines[1].lines[0], 'three');
+  assert.doesNotMatch(JSON.stringify(lines[1]), /ghp_abcdefghij/);
+});
+
+test('Addition 12: a crew worker writing or reading a picture appends an item line carrying that file as its image; other files do not', (t) => {
+  const d = mk(t);
+  hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a'));
+  const me = { session_id: S, agent_id: 'A1', agent_type: 'builder' };
+  const f = path.join(d, 'projects', 'P', 'logo.svg');
+  hook(d, 'post-tool-use', { ...me, tool_name: 'Write', tool_input: { file_path: f, content: '<svg/>' } });
+  hook(d, 'post-tool-use', { ...me, tool_name: 'Read', tool_input: { file_path: path.join(d, 'shot.PNG') } });
+  hook(d, 'post-tool-use', { ...me, tool_name: 'Write', tool_input: { file_path: path.join(d, 'notes.md'), content: 'x' } });
+  const lines = fs.readFileSync(path.join(d, '.joserah', 'desk', 'jobs', '_work', 'a.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.kind !== 'stage');
+  assert.deepStrictEqual(lines.map((l) => [l.kind, l.label, l.image]), [['item', 'logo.svg', f], ['item', 'shot.PNG', path.join(d, 'shot.PNG')]]);
 });
 
 test('a worker writing its own report log goes idle while the agent keeps running; another role log does not', (t) => {
@@ -134,4 +214,40 @@ test('hooks.json registers jobs.js for the Agent PreToolUse, PostToolUse, Subage
   const ev = { PreToolUse: 'pre-tool-use', PostToolUse: 'post-tool-use', SubagentStart: 'subagent-start', SubagentStop: 'subagent-stop' };
   const has = (e, m) => (h[e] || []).some((g) => (g.matcher || '') === m && g.hooks.some((x) => x.command.includes('hooks/jobs.js"') && x.command.endsWith(ev[e])));
   assert.ok(has('PreToolUse', 'Agent|Task') && has('PostToolUse', '') && has('SubagentStart', '') && has('SubagentStop', ''));
+});
+
+test('an entry made before tasks were kept is named once from its launch meta on its next event', (t) => {
+  const d = mk(t);
+  const base = metaAgent(d, 'A7', { agentType: 'builder', description: 'Link shelf job:a', toolUseId: 'old' });
+  fs.writeFileSync(path.join(d, '.joserah', 'desk', 'jobs', '_agents.json'), JSON.stringify({ A7: { job: 'a', role: 'builder', state: 'work', since: '2026-10-13T08:59:00.000Z' } }));
+  hook(d, 'post-tool-use', { ...base, agent_type: 'builder', tool_name: 'Read', tool_input: {} });
+  assert.strictEqual(agents(d).A7.task, 'Link shelf');
+});
+
+// Stage events (R-A16): what a worker does sets its stage, only when it changes; its own .progress line wins.
+const workOf = (d) => { try { return fs.readFileSync(path.join(d, '.joserah', 'desk', 'jobs', '_work', 'a.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
+test('a crew worker\'s stage follows what it does: a stage line only when the activity changes, `of` its activities so far', (t) => {
+  const d = mk(t);
+  hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a'));
+  const me = { session_id: S, agent_id: 'A1', agent_type: 'builder' };
+  for (const tool of ['Read', 'Grep', 'Edit', 'Read']) hook(d, 'post-tool-use', { ...me, tool_name: tool, tool_input: { file_path: path.join(d, 'f.ts') } });
+  const st = workOf(d).filter((l) => l.kind === 'stage');
+  assert.deepStrictEqual(st.map((l) => [l.key, l.of.map((x) => x.key).join(',')]), [['read', 'read'], ['write', 'read,write'], ['read', 'read,write']]);
+  assert.strictEqual(st[1].of[1].label, 'Yazıyor'); assert.strictEqual(st[0].step, 'A1');
+});
+
+test('a worker states its own stage in its .progress checkpoint (Write or a shell append); from then on it wins over the activity', (t) => {
+  const d = mk(t);
+  hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a'));
+  const me = { session_id: S, agent_id: 'A1', agent_type: 'builder' };
+  const dir = path.join(d, '.joserah', 'desk', 'crew', '2026-11-13', 'builder'); fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, '1640-x.progress');
+  fs.writeFileSync(f, '1650 start: read the code\n1655 stage 2/4: link shelf\n');
+  hook(d, 'post-tool-use', { ...me, tool_name: 'Write', tool_input: { file_path: f, content: 'x' } });
+  hook(d, 'post-tool-use', { ...me, tool_name: 'Read', tool_input: { file_path: path.join(d, 'g.ts') } });
+  fs.appendFileSync(f, '1700 link shelf: committed\nstage 3/4: stage events\n');
+  hook(d, 'post-tool-use', { ...me, tool_name: 'Bash', tool_input: { command: `echo "stage 3/4: stage events" >> "${f.split(path.sep).join('/')}"` }, tool_response: { stdout: '' } });
+  const w = workOf(d).filter((l) => l.kind === 'stage' || l.kind === 'progress');
+  assert.deepStrictEqual(w.map((l) => (l.kind === 'stage' ? `stage ${l.key}/${l.of.length}` : `progress ${l.done}/${l.of} ${l.unit}`)), ['stage s2/4', 'progress 1/4 aşama', 'stage s3/4', 'progress 2/4 aşama']);
+  assert.strictEqual(w[0].of[1].label, 'link shelf'); assert.strictEqual(w[2].of[2].label, 'stage events');
 });

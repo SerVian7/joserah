@@ -1,7 +1,7 @@
 'use strict';
 // Resolves the `crew` block of .joserah/config.json into the five role
-// definitions the generator (tools/crew.js) writes. Off by default (owner,
-// 2026-10-05): no `crew` key means off; `"crew": true` means on with defaults;
+// definitions the generator (tools/crew.js) writes. On by default (owner,
+// 2026-11-23, was off since 2026-10-05): no `crew` key means on with defaults, as `"crew": true` does;
 // a block of overrides means on unless it says `"enabled": false`; `"crew": false`
 // is off. `devMode` is a
 // top-level key and decides only whether the owner sees the crew.
@@ -20,9 +20,9 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function resolveCrew(cfg = {}) {
-  const block = cfg.crew;
+  const block = cfg.crew === undefined ? true : cfg.crew;
   const devMode = cfg.devMode === true;
-  if (block === undefined || block === false) return { enabled: false, devMode, roles: clone(DEFAULTS) };
+  if (block === false) return { enabled: false, devMode, roles: clone(DEFAULTS) };
   if (block !== true && !isObj(block)) throw new Error('crew: must be true, false or an object');
   const b = block === true ? {} : block;
   for (const k of Object.keys(b)) {

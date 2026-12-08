@@ -6,8 +6,9 @@ const path = require('path');
 const { PLUGIN_ROOT, tmpdir, runTool, crewOn } = require('./helpers');
 const { resolveCrew, ROLES } = require('../tools/lib/crew-config');
 
-test('no crew key means off; crew true means on, with defaults, devMode off', () => {
-  assert.strictEqual(resolveCrew({}).enabled, false, 'absent -> off');
+test('no crew key means on (owner, 2026-11-23); crew true is on with defaults, devMode off', () => {
+  assert.strictEqual(resolveCrew({}).enabled, true, 'absent -> on');
+  assert.deepStrictEqual(resolveCrew({}).roles, resolveCrew({ crew: true }).roles, 'absent: the same defaults as true');
   const c = resolveCrew({ crew: true });
   assert.strictEqual(c.enabled, true);
   assert.strictEqual(c.devMode, false);
@@ -194,7 +195,7 @@ test('no crew template, skill, hook or prompt names the retired tools/tracker.js
 // carries the sentence, and none still says every other job goes to Lead.
 test('the dispatch rule says talk about a topic is not a work order', () => {
   const rule = /not a work order/;
-  for (const f of ['templates/AGENTS.md', 'skills/orchestrate/SKILL.md', 'docs/specs/2026-10-05-crew-design.md', 'hooks/session-start.js']) {
+  for (const f of ['templates/AGENTS.md', 'skills/orchestrate/SKILL.md', 'docs/specs/2026-10-05-crew-design.md', 'hooks/lib/brief-parts.js']) {
     const text = fs.readFileSync(path.join(PLUGIN_ROOT, f), 'utf8');
     assert.match(text, rule, `${f} lacks the rule`);
     assert.ok(!/every other job goes to Lead/.test(text), `${f} still says every other job goes to Lead`);

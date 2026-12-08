@@ -18,11 +18,18 @@ const SPECIFIC = [
 // (40 hex chars) are the one common long token that is NOT a secret — keep
 // them legible in captures.
 const CATCH_ALL = /\b[A-Za-z0-9_-]{32,}\b/g;
+// A lowercase slug — short parts joined by - or _, two of them real words (a letter past f, so hex/UUID parts never
+// count) — is a file or job name, not a secret: "2026-11-13-acme-printer-driver-4437" stays readable.
+function slug(m) {
+  const parts = m.split(/[-_]/);
+  return /^[a-z0-9_-]+$/.test(m) && parts.every((p) => p.length <= 12)
+    && parts.filter((p) => /^[a-z]{3,}$/.test(p) && /[g-z]/.test(p)).length >= 2;
+}
 
 function redact(text) {
   let out = text;
   for (const [re, replacement] of SPECIFIC) out = out.replace(re, replacement);
-  out = out.replace(CATCH_ALL, (m) => (/^[0-9a-f]{40}$/i.test(m) ? m : '[redacted]'));
+  out = out.replace(CATCH_ALL, (m) => (/^[0-9a-f]{40}$/i.test(m) || slug(m) ? m : '[redacted]'));
   return { text: out, redacted: out !== text };
 }
 
