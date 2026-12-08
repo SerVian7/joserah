@@ -171,7 +171,7 @@ test('crew off never deletes a role definition, stamped or an owner file', (t) =
       assert.strictEqual(fs.readFileSync(agent(dir, role), 'utf8'), before[role], `${role} left exactly as it was`);
       assert.match(r.stdout, new RegExp(`^skipped-off ${role}$`, 'm'));
     }
-    assert.doesNotMatch(r.stdout, /removed/);
+    assert.doesNotMatch(r.stdout, /removed (lead|architect|builder|scout|sentry)/);   // the session-default line is not a role (voice-model.test.js)
   }
 });
 
