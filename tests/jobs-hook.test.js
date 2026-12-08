@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // hooks/jobs.js: the only writer of .joserah/desk/jobs/_agents.json; pairs by tool_use_id -> agentId.
 const test = require('node:test'); const assert = require('node:assert');
 const fs = require('fs'); const path = require('path'); const { spawnSync } = require('child_process');

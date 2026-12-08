@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // 0.15.3: the memory's own tools work with Node and git alone (no Joserah), check on pull,
 // detect only real members, and a Joserah member's refresh carries template updates.
 const test = require('node:test');

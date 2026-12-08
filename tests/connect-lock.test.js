@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // Joserah Connect W1: the store is safe under several processes (file lock + atomic write), and a
 // listener that finds its port taken keeps trying until the port frees.
 const test = require('node:test');

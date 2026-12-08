@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // hooks/tracker-guard.js: a deliverable that lives only in chat holds the turn once (owner, 2026-10-05).
 // The Tracker checks it used to carry (page published, decision rows) moved to the live page and tools/jobs-check.js.
 const test = require('node:test');

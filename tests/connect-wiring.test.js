@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // Joserah Connect v2, wiring: device-level store, path addresses and session routing, who, automatic setup,
 // v1 migration, one listener per person-device, the unread hook. Temp home (JOSERAH_CONNECT_HOME), temp
 // workspaces, loopback, firewall off; nothing here may touch the real home or port 4790.

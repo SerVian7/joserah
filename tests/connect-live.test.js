@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // Joserah Connect 0.24.0: B the unread hook delivers message content as peer data (works in every client),
 // A the channel push, C pairing by name. Each part has its own section.
 const test = require('node:test');

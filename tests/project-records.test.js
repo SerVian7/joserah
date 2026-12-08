@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // 0.15.8 (owner via ctrl, 2026-09-30): a module repo got 20+ commits in 13 hours while its
 // page in the shared memory stayed at the first one. A commit inside projects/ now says
 // which records to update, and the memory reports the pages that fell behind their repo.

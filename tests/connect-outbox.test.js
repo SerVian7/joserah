@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // Joserah Connect v2, W3: delivery without an open inbound port. B has NO listener (closed inbound); A has one.
 // A queues, B collects over its own outbound connection. Loopback only, temp roots, port 0.
 const test = require('node:test');

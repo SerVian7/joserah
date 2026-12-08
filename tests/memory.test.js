@@ -1,4 +1,5 @@
 'use strict';
+require('./hide-windows.js');
 // 0.14.0, the Joserah Memory kind (plan 2026-09-30, Part A): a git repository
 // holding a company's shared memory, cloned INSIDE a member's workspace at
 // .joserah/shared/<name>/. Local repos only — a bare repo in a temp dir stands
