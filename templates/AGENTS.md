@@ -1,4 +1,4 @@
-<!-- joserah:prompt-version 32 -->
+<!-- joserah:prompt-version 33 -->
 # AGENTS.md — Joserah
 
 > Source of truth for any AI assistant working in this folder. Model-agnostic, **identical in every Joserah workspace**, replaced
