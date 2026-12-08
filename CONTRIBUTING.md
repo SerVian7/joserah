@@ -58,7 +58,8 @@ Joserah names its roles and structures with short, plain, elegant English terms
 that read easily and feel right: functional and terminological, never human or
 cute names. Future names follow this theme.
 
-- [decision] naming -> short, plain, elegant English terms for roles and structures, functional and terminological, no human or cute names; crew set "A": Voice (spokesperson: talks to the owner, shields them, adds finished links to the Tracker), Lead (manager and brain: decides, dispatches, checks), Architect (plans, big jobs only), Builder (code), Scout (research, reading, report pages), Sentry (watch duty, mail checks)
+- [decision] naming -> short, plain, elegant English terms for roles and structures, functional and terminological, no human or cute names; crew set "A": Voice (spokesperson: talks to the owner, shields them, adds finished links to the Tracker), Lead (manager and brain: decides, dispatches, checks), Architect (plans when Lead opens it), Builder (code), Scout (research, reading, report pages), Sentry (watch duty, mail checks)
+  - superseded: the earlier role line "Architect (plans, big jobs only)" was replaced on 2026-11-25 (owner, chat); the planning rule lives once in `skills/orchestrate/SKILL.md`, "Planning"
   - date: 2026-10-05
   - by: Serkan
   - source: owner in chat, 2026-10-05

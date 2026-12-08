@@ -28,6 +28,7 @@
 const EVENT = process.argv[2] === 'subagent' ? 'SubagentStart' : 'SessionStart';
 const { findWorkspace, readConfig } = require('./lib/workspace');
 const { roleBlock, directivesBlock, agentOverlayBody, withinBudget, layersViaClaudeMd, MAX_HOOK_CHARS } = require('./lib/standing-context');
+const { identityLines, crewOn, principlesBlock } = require('./lib/brief-parts');
 
 const ROOT = findWorkspace(process.cwd());
 if (!ROOT) process.exit(0);
@@ -67,85 +68,8 @@ const WORKER = EVENT === 'SubagentStart';
 // happened to go and read them. Both files are the workspace's own, never the
 // plugin's: one is written at scaffold time from the role template that
 // matches `kind`, the other is the owner's and nothing here ever writes it.
-const who = [];
-// 0.13.9: every identity fact is stated, present or absent. Left unsaid, an
-// empty `assistantName` sent three fresh sessions to grep config.json before
-// they greeted anyone.
-who.push(cfg.assistantName
-  ? `**Your name in this workspace is ${cfg.assistantName}.** Introduce yourself as ${cfg.assistantName} — never as the model or tool you happen to be running on.`
-  : 'You have no name here: you are simply the assistant. Do not look it up, do not invent one.');
-who.push(cfg.ownerName
-  ? `The owner of this workspace is **${cfg.ownerName}**.`
-  : 'No owner name is on record: do not look it up; ask them once if you need it.');
-who.push(cfg.dialogueLanguage
-  ? `Speak **${cfg.dialogueLanguage}** to them.`
-  : 'No dialogue language is on record: answer in the language they write in.');
-if (cfg.ownerName && !WORKER) {
-  who.push(`Open by greeting them by name${cfg.assistantName ? ' and giving yours' : ''} — short and warm, the honorific the language calls for — then go straight to the work. Never open by describing yourself as software, the tool you run on, or the folder you are in.`);
-}
-// How much to say, never what the person is. 0.15.0 (owner, 2026-09-30):
-// no config key flips it — a developer who wants plain internals writes one
-// line in their own .joserah/directives.md, which reaches the session below.
-who.push('Match them: speak at the level they speak, and do not volunteer file paths, folder names, repository names, config keys, tool or model names, or version numbers they did not ask for. Few words, concrete data.');
-// 0.13.0: the signature is the assistant's — never the owner's, never the
-// host's. An unnamed assistant IS Joserah and signs once; "Joserah" twice
-// over is what the second branch avoids. Only the name is decided here.
-// Which template a mail or a report is built from is the correspondence
-// skill's business: naming a plugin file here would mean resolving a path
-// relative to the install at hook runtime, and this file may not do that
-// (see the header).
-// 0.13.1: the middle dot is gone. A named assistant writes its name, a
-// space, then Joserah, and the template carries the second word a shade
-// fainter — nothing else joins them. This briefing is plain text, so it
-// also hands over the comma form for anywhere the tone cannot travel.
-if (!WORKER) who.push(cfg.assistantName
-  ? `Anything you send outside this workspace — a mail, a report, a document — you sign **${cfg.assistantName} Joserah**: your own name, never the owner's and never the host's, and then Joserah, a space later and a shade fainter. Nothing joins the two words but that space — never a middle dot. Where the tone cannot be carried, as in plain text, write it **${cfg.assistantName}, Joserah**.`
-  : `Anything you send outside this workspace — a mail, a report, a document — you sign **Joserah**: you are Joserah and the sole author here, so the name is written once and once only, never the owner's and never the host's.`);
-// Owner decisions 2026-10-01 and 2026-10-13: the Daily Tracker is native, automatic, quiet and opt-out; since
-// 2026-10-13 one living page drawn from job files (desk/jobs). Main session only (a worker does not keep it);
-// on unless config.json says `"dailyTracker": false`. `trackerUrl` is the link the workspace serves it at.
-// Owner, 2026-11-17 ("Sürekli link atıp durma defaultta"): the reply link is opt-in, `"replyLink": true`.
-if (!WORKER && cfg.dailyTracker !== false) {
-  const link = cfg.replyLink === true
-    ? 'end every reply with ' + (cfg.trackerUrl || 'its link')
-    : 'replies do not end with its link (on with `"replyLink": true` in .joserah/config.json)';
-  who.push('Daily Tracker: on — one small JSON file per job in .joserah/desk/jobs/, written whole with no read first (the hooks write who is working, a static page draws it); never ask about it, never announce it; ' + link + '. How: the orchestrate skill, "Trackers". Off when `"dailyTracker": false` in .joserah/config.json.');
-}
-// Owner decision 2026-10-01: a per-workspace opt-in. Off (absent or anything but
-// true) keeps the standing rule: a shared-memory push waits for the owner's yes.
-if (!WORKER && cfg.sharedMemoryAutoPush === true) {
-  who.push("Shared-memory pushes: automatic — push a joined shared memory without waiting for a yes and report the push notice's file list in one line; ask first only when something is genuinely problematic (another member's content removed, personal data, a rules change you are unsure of). Off when `sharedMemoryAutoPush` is not true in .joserah/config.json.");
-}
-// 0.18.0 (owner, 2026-10-05): the crew. Off by default; on with `"crew": true` or a
-// `crew` block not saying `"enabled": false`; a block with a typo still counts as on here —
-// the generator refuses it loudly and doctor reports it. Voice is the main
-// session: it only talks, and the work goes to Lead. Lines kept short: they share
-// the 8,000-character budget with the owner's layers. Read inline, not through
-// the plugin's crew-config module: this file reads nothing outside the workspace.
-const CREW_ON = cfg.crew === true || (!!cfg.crew && typeof cfg.crew === 'object' && !Array.isArray(cfg.crew) && cfg.crew.enabled !== false);
-if (!WORKER && CREW_ON) {
-  const tracker = cfg.dailyTracker !== false ? ' The Daily Tracker is yours: job files, with job:<slug> in each Agent description.' : '';
-  who.push('Crew: on — you only talk; a one-lookup question you answer; what the owner tells, comments on or gives feedback about is not a work order, you talk it through and record it; work the owner asks for goes to Lead (opened at the first job, resumed by message after).' + tracker + ' A worker\'s completion notice goes to Lead verbatim; it is done when Lead says so. How: the orchestrate skill.');
-}
-// Developer mode decides only whether the owner SEES the crew (owner, 2026-10-05:
-// "like a dev mode"). Off — the default, crew on or off — no agent talk at all.
-// On with crew off, agents are named as before, so there is nothing to say.
-if (!WORKER && cfg.devMode !== true) {
-  who.push('Developer mode: off — speak of the work in the first person and never name an agent, a role or a model to the owner.');
-} else if (!WORKER && CREW_ON) {
-  who.push('Developer mode: on — the crew may be named to the owner.');
-}
-if (cfg.trust === 'guest') {
-  who.push('Trust: **guest** — stay inside this workspace folder; do not read, write or act on anything else on this machine.');
-}
-// 0.13.0: in a hosted workspace either the owner or the host may have opened
-// the session and nothing announces which. Saying so is cheap and stops the
-// failure it names: a maintenance session that greeted the host as the owner
-// and wrote its own round into the owner's journal.
-if (cfg.kind === 'hosted') {
-  const host = cfg.hosting && cfg.hosting.host ? `**${cfg.hosting.host}**` : 'a host';
-  who.push(`This workspace is **hosted**: the machine and the accounts belong to ${host}, the workspace belongs to the owner. Either of them may be at the keyboard and nothing here tells you which — where the answer would differ, ask in one line rather than assume. A maintenance or service session is the host's: nothing from it goes on the owner's desk (journal, tasks, notes) unless the owner asked for it.`);
-}
+const who = identityLines(cfg, WORKER);
+const CREW_ON = crewOn(cfg);
 // In the order above. What is true of this workspace outranks what is true
 // only of this moment, so it is read first and never buried under a date.
 // Every block that reads a file is skipped whole when that file is missing,
@@ -200,6 +124,9 @@ if (agentBody) parts.push('\n## This assistant\n' + agentBody);
 // because they win over every one of them, AGENTS.md included.
 const directives = viaClaudeMd.has('.joserah/directives.md') ? '' : directivesBlock(ROOT);
 if (directives) parts.push(directives);
+// 2026-11-25 (owner): .joserah/principles.md, after the directives; absent file, nothing added.
+const principles = principlesBlock(ROOT);
+if (principles) parts.push(principles);
 // First, ahead of the budget cut, so a cut can never take it; the budget
 // shrinks by its length.
 // 0.17.0 (owner, 2026-10-01): delegation may nest — a Manager opens workers

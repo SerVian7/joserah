@@ -672,7 +672,7 @@ const CHECKS = [
     // 0.18.0: the five agent definitions crew.js writes from config. The check
     // is crew.js --check's own function (generate with check: true), fed the
     // config this run already read — one comparison, not a second copy of it.
-    // Crew off (the default since 2026-10-05): listed, ok, nothing to generate.
+    // Crew off (`"crew": false`; the default is on since 2026-11-23): listed, ok, nothing to generate.
     run({ root, cfg }) {
       if (!cfg) return null;
       const { generate } = require('../crew');

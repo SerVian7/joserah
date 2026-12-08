@@ -314,18 +314,31 @@ test('orchestrate: every Tracker job names its project group and never repeats i
   assert.match(text, /`project` is the group; the title never repeats it/);
 });
 
+// Owner, 2026-11-25: the main session only talks and hands work to Lead; Lead opens the planner whenever a
+// plan is needed or must change; the planner plans and stops; Lead runs the phases. Stated once, in the skill.
+test('orchestrate states the planning rule once; AGENTS.md and the crew definitions point to it', () => {
+  const read = (...p) => fs.readFileSync(path.join(PLUGIN_ROOT, ...p), 'utf8').replace(/\s+/g, ' ');
+  const skill = read('skills', 'orchestrate', 'SKILL.md');
+  assert.match(skill, /Lead opens the Architect whenever a plan is needed or must change/);
+  assert.match(skill, /the Architect plans and stops/);
+  assert.match(skill, /Lead runs the phases/);
+  assert.doesNotMatch(skill, /big jobs only/, 'the old Architect scope');
+  assert.strictEqual(skill.split('whenever a plan is needed or must change').length - 1, 1, 'stated once');
+  const row = read('templates', 'AGENTS.md').split('| ').find((l) => l.includes('`orchestrate` —'));
+  assert.match(row, /opens the Architect whenever a plan is needed or must change/);
+  const lead = read('templates', 'crew', 'lead.md');
+  assert.match(lead, /orchestrate skill, "Crew"/);
+  assert.doesNotMatch(lead, /big jobs only/);
+  const arch = read('templates', 'crew', 'architect.md');
+  assert.match(arch, /You plan and stop/);
+  assert.match(arch, /orchestrate skill, "Crew"/);
+});
+
 // 0.21.0 (owner, 2026-11-17): the 1Password skills ship inside the plugin; whoever wants them, uses them.
 test('the four 1Password skills ship with the plugin', () => {
   for (const name of ['onepw-install', 'onepw-add-key', 'onepw-secrets', 'onepw-research']) {
     assert.ok(SKILLS.includes(name), `skills/${name} is missing`);
   }
-});
-
-// Owner, 2026-11-17: "Sürekli link atıp durma defaultta." The Tracker stays; the reply link is opt-in.
-test('orchestrate ends a reply with the Tracker link only when replyLink is on', () => {
-  const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
-  assert.doesNotMatch(text, /every reply ends with its link./);
-  assert.ok(text.includes('a reply ends with its link only when `"replyLink": true`'));
 });
 
 // Owner, 2026-11-18: "Haiku yapsın abi biliyosun. Sonnet yönetsin bunları." Screen work goes to the

@@ -120,6 +120,14 @@ test('M10: a git SHA survives redaction; an sk- key does not', () => {
   assert.match(redact('key sk-' + 'x'.repeat(20)).text, /\[redacted\]/);
 });
 
+test('a dated slug file name survives redaction; a lowercase UUID pair and a lowercase random run do not', () => {
+  const { redact } = require(path.join(PLUGIN_ROOT, 'hooks', 'lib', 'redactions'));
+  const name = 'inbox/2026-11-13-acme-printer-driver-4437.md';
+  assert.strictEqual(redact(name).text, name);
+  assert.strictEqual(redact('id 3f2b9c1e-7a4d-4e2b-9c1a-5d8e7f6a2b3c').text, 'id [redacted]');
+  assert.strictEqual(redact('k q7vr2mz9klp4tfw8nyb3hsj6cdg1vae5uko').text, 'k [redacted]');
+});
+
 test('M15: BOM in config.json does not blank the config', (t) => {
   const ws = hookWs(t);
   const cfgPath = path.join(ws, '.joserah', 'config.json');
@@ -298,6 +306,38 @@ test('session-brief carries a wrapped multi-line task in whole, not cut at the m
     'the next task is a separate item, not swallowed into the previous one');
 });
 
+// Owner/Fable audit, 2026-11-23: open tasks arrived in file order, so a 2026-11-13 item was never reached while three
+// September items always were. Given a clock, newest stamp first; past 14 days "unverified, N days old" and after the fresh.
+test('open tasks: newest stamp first, stale ones labelled and last, unstamped ones in file order at the end', (t) => {
+  const { firstNOpenTasks, tasksBlock } = require(path.join(PLUGIN_ROOT, 'hooks', 'lib', 'brief-parts'));
+  const dir = hookWs(t);
+  const nowPath = path.join(dir, '.joserah', 'desk', 'tasks', 'now.md');
+  fs.writeFileSync(nowPath, [
+    '# now', '',
+    '- [ ] [2026-10-01 10:00] very old',
+    '- [ ] [2026-11-20] older fresh',
+    '- [ ] no stamp A',
+    '  wrapped line of A',
+    '- [ ] [2026-11-22 09:00] newest',
+    '- [ ] [2026-11-08] stale by one day',
+    '- [ ] [2026-11-10 14:xx] fourteen days',
+    '- [ ] no stamp B', '',
+  ].join('\n'));
+  const now = new Date(2026, 10, 24, 12, 0, 0);
+  assert.deepStrictEqual(firstNOpenTasks(nowPath, 1500, now), [
+    '- [ ] [2026-11-22 09:00] newest',
+    '- [ ] [2026-11-20] older fresh',
+    '- [ ] [2026-11-10 14:xx] fourteen days',
+    '- [ ] [2026-11-08] stale by one day (unverified, 16 days old)',
+    '- [ ] [2026-10-01 10:00] very old (unverified, 54 days old)',
+    '- [ ] no stamp A wrapped line of A',
+    '- [ ] no stamp B',
+  ]);
+  assert.ok(firstNOpenTasks(nowPath, 1500)[0].includes('very old'), 'no clock: file order, as before (shared-memory task lists)');
+  assert.ok(tasksBlock(dir, now).includes('newest\n- [ ] [2026-11-20]'), 'the Current focus block uses the clock');
+  assert.ok(firstNOpenTasks(nowPath, 40, now).length === 1, 'the character cap still holds, one task always goes through');
+});
+
 // ---- update check at session start (0.4.1) -----------------------------------
 
 test('session-brief says nothing about updates when prompt and plugin are current', (t) => {
@@ -357,6 +397,40 @@ test('session-start injects the role file and the workspace directives', (t) => 
     'the role block comes before the workspace block');
   assert.ok(ctx.indexOf('.joserah/directives.md') > ctx.indexOf('## This workspace'),
     'the directives come after the workspace block');
+});
+
+// 2026-11-25 (owner): .joserah/principles.md reaches the session under its own heading, only when it exists.
+// A workspace without the file must get exactly the output it got before.
+test('session-start adds the principles only when the file exists, and nothing else changes', (t) => {
+  const dir = hookWs(t);
+  writeDirectives(dir, '- Never mail anyone but the counterparty named here.');
+  const ctxOf = () => JSON.parse(runHook('session-start.js', dir).stdout).hookSpecificOutput.additionalContext;
+  const without = ctxOf();
+  assert.doesNotMatch(without, /Principles/);
+
+  fs.writeFileSync(path.join(dir, '.joserah', 'principles.md'), '# Principles\n\n## P1 Aim, not example\nRule: Act on his aim.');
+  const withFile = ctxOf();
+  const head = '\n## Principles (.joserah/principles.md)\n';
+  assert.ok(withFile.includes(head + '# Principles'));
+  assert.match(withFile, /Rule: Act on his aim\./);
+  assert.ok(withFile.indexOf(head) > withFile.indexOf('Never mail anyone'), 'after the directives');
+  assert.strictEqual(withFile.slice(0, withFile.indexOf(head) - 1), without, // the one "\n" before head is the parts' join
+    'taking the block away gives back the old output byte for byte');
+
+  fs.rmSync(path.join(dir, '.joserah', 'principles.md'));
+  assert.strictEqual(ctxOf(), without);
+});
+
+test('principlesBlock is empty without the file; over 6,000 characters it is cut with a [cut] line', (t) => {
+  const dir = hookWs(t);
+  const { principlesBlock, standingParts } = require(path.join(PLUGIN_ROOT, 'hooks', 'lib', 'brief-parts'));
+  assert.strictEqual(principlesBlock(dir), '');
+  assert.ok(!standingParts(dir).some((p) => p.name === 'principles'));
+  fs.writeFileSync(path.join(dir, '.joserah', 'principles.md'), 'x'.repeat(7000));
+  const block = principlesBlock(dir);
+  assert.match(block, /\[cut\] \.joserah\/principles\.md is longer than 6000 characters/);
+  assert.ok(block.length < 6600);
+  assert.ok(standingParts(dir).some((p) => p.name === 'principles' && p.source === '.joserah/principles.md'));
 });
 
 // A workspace several people reach carries a different role file, and a hosted
@@ -552,6 +626,39 @@ test('every learned rule is at least named, and the newest few are carried in fu
   }
   assert.doesNotMatch(ctx, /not a learning, carries no date/);
   assert.doesNotMatch(ctx, /^- Relations/m, 'an undated section is not a learning, not even in the index');
+});
+
+// A rules file consolidated by subject keeps its entries one level down, as
+// `### YYYY-MM-DD — …` under `## <Subject>`. Read only at level 2, such a file
+// gave every session zero recent learnings while the owner saw them written down.
+// A struck heading or anything under `## Superseded` is history, never a learning.
+test('dated level-3 entries under subject headings are learnings; superseded ones are not', (t) => {
+  const dir = hookWs(t);
+  fs.writeFileSync(path.join(dir, '.joserah', 'learned.md'), [
+    '# Learned', '',
+    '## Index', '- Talking, Agents', '',
+    '## Talking', '',
+    '### 2026-01-01 — oldest talking rule', 'body ancient', '',
+    '### 2026-09-12 — newer talking rule', 'body talking', '### Edge notes', 'still part of the talking rule', '',
+    '## Agents', '',
+    '### 2026-09-13 — newest agents rule', 'body agents', '',
+    '### ~~2026-09-14 — struck agents rule~~', 'body struck', '',
+    '### 2026-09-10 — an older agents rule', 'body older', '',
+    '## Superseded', '',
+    '### 2026-09-15 — superseded but dated', 'body superseded', 'superseded: newest agents rule', '',
+    '## Relations', 'not a learning, carries no date', '',
+  ].join('\n'));
+
+  const ctx = JSON.parse(runHook('session-brief.js', dir).stdout).hookSpecificOutput.additionalContext;
+  for (const b of ['body agents', 'body talking', 'still part of the talking rule', 'body older']) {
+    assert.match(ctx, new RegExp(b), `${b}: a dated level-3 entry never reached the session`);
+  }
+  assert.doesNotMatch(ctx, /body ancient/, 'the oldest entry took a slot from a newer one');
+  assert.match(ctx, /oldest talking rule/, 'the fourth rule is not even named in the index');
+  for (const s of ['struck agents rule', 'superseded but dated', 'body struck', 'body superseded']) {
+    assert.doesNotMatch(ctx, new RegExp(s), `${s}: history was shown as a recent learning`);
+  }
+  assert.doesNotMatch(ctx, /^- (Index|Talking|Agents|Superseded|Relations)$/m, 'a subject heading is not a learning');
 });
 
 // 0.12.0: the vault guard. A secret's value may only be embedded in the command
@@ -760,8 +867,7 @@ test('the subagent marker emits SubagentStart with a worker payload', (t) => {
   assert.ok(worker.includes('You may open sub-agents of your own under the same rules: a brief each, never two on one folder or file, a checkpoint file for long work.'), 'the nesting sentence');
   assert.doesNotMatch(worker, /do not delegate/i, 'nested delegation is allowed (owner, 2026-10-01)');
   assert.doesNotMatch(worker, /Daily Tracker/, 'a worker does not keep the owner tracker');
-  assert.ok(lead.includes("Daily Tracker: on — one small JSON file per job in .joserah/desk/jobs/, written whole with no read first (the hooks write who is working, a static page draws it); never ask about it, never announce it; replies do not end with its link (on with `\"replyLink\": true` in .joserah/config.json). How: the orchestrate skill, \"Trackers\". Off when `\"dailyTracker\": false` in .joserah/config.json."), 'Daily Tracker is on by default');
-  assert.doesNotMatch(lead, /end every reply/, 'no reply link by default (owner, 2026-11-17)');
+  assert.ok(lead.includes("Daily Tracker: on — one small JSON file per job in .joserah/desk/jobs/, written whole with no read first (the hooks write who is working, a static page draws it); never ask about it, never announce it. How: the orchestrate skill, \"Trackers\". Off when `\"dailyTracker\": false` in .joserah/config.json."), 'Daily Tracker is on by default');
   assert.match(lead, /Open by greeting/, 'the main session is unchanged');
   assert.match(lead, /you sign/);
   assert.doesNotMatch(lead, /You are a worker/);
@@ -782,23 +888,16 @@ test('dailyTracker: false removes the Daily Tracker line from the main session',
   assert.match(JSON.parse(on.stdout).hookSpecificOutput.additionalContext, /Daily Tracker: on/, 'only false turns it off');
 });
 
-// Owner, 2026-11-17: "Sürekli link atıp durma defaultta." The reply link is opt-in.
-test('replyLink: true ends every reply with trackerUrl (or "its link"); trackerUrl alone adds no link', (t) => {
+test('trackerUrl: no instruction to end replies with a link, whatever the URL (owner, 2026-11-17)', (t) => {
   const dir = hookWs(t);
   const cfgPath = path.join(dir, '.joserah', 'config.json');
   const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-  const ctx = () => JSON.parse(runHook('session-start.js', dir).stdout).hookSpecificOutput.additionalContext;
-  cfg.trackerUrl = 'http://127.0.0.1:8787/';
+  cfg.trackerUrl = 'http://tracker.example.test:8787/';
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
-  assert.doesNotMatch(ctx(), /end every reply/, 'trackerUrl alone turns nothing on');
-  cfg.replyLink = true;
-  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
-  const c = ctx();
-  assert.ok(c.includes('end every reply with http://127.0.0.1:8787/. How:'), c);
+  const c = JSON.parse(runHook('session-start.js', dir).stdout).hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(c, /end every reply/, c);
+  assert.doesNotMatch(c, /8787/, 'the link is given only when asked for');
   assert.doesNotMatch(c, /tracker.md/);
-  delete cfg.trackerUrl;
-  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
-  assert.ok(ctx().includes('end every reply with its link. How:'));
 });
 
 test('sharedMemoryAutoPush: true adds the auto-push line to the main session; off by default (owner, 2026-10-01)', (t) => {
@@ -1210,7 +1309,14 @@ test('worker line: result to the log first, then path and one line', (t) => {
   assert.match(ctx, /\.joserah\/desk\/crew\//);
   assert.match(ctx, /write the result to (your|the) log before you reply/i);
 });
-test('crew off (absent, false, disabled): no Voice line, the worker line as before, the developer-mode off line stays', (t) => {
+test('crew absent: the Voice line, as for true (owner, 2026-11-23)', (t) => {
+  const dir = path.join(tmpdir(t), 'ws');
+  runTool('scaffold.js', ['--target', dir, '--workspace', 'w', '--owner', 'A B']);
+  assert.ok(!('crew' in JSON.parse(fs.readFileSync(path.join(dir, '.joserah', 'config.json'), 'utf8'))));
+  const ctx = JSON.parse(runHook('session-start.js', dir).stdout).hookSpecificOutput.additionalContext;
+  assert.match(ctx, /Crew: on — you only talk/);
+});
+test('crew off (false, disabled): no Voice line, the worker line as before, the developer-mode off line stays', (t) => {
   const dir = path.join(tmpdir(t), 'ws');
   runTool('scaffold.js', ['--target', dir, '--workspace', 'w', '--owner', 'A B']);
   const p = path.join(dir, '.joserah', 'config.json');

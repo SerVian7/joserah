@@ -31,7 +31,7 @@ Owner
 |---|---|---|---|
 | **Voice** | speech bubble | Talks to the owner, in their language; shields them from noise. Answers a one-lookup question itself (AGENTS.md §2). Keeps the Daily Tracker: rows, links, the Crew strip, publishing. Relays to and from Lead. Talks to the other side's Voice (CTRL). With developer mode off (default) names no agent, role or model and speaks of the work in the first person. | Prepare pages or reports, research, edit files other than the Tracker's, plan, think about a job's content. |
 | **Lead** | brain | Manager and brain. Turns the owner's request into jobs, picks the role for each, writes the briefs, checks every result (diffs removed-lines-first), decides what goes back to Voice. Keeps the Ledger. Writes the journal line of finished work and both halves of Distill. | Talk to the owner. Do a worker's job itself beyond a quick check. |
-| **Architect** | compass | Plans and designs. Big jobs only: more than one defensible design, or work too large to hold at once (AGENTS.md §6). | Build. Get opened for a two-line change. |
+| **Architect** | compass | Plans and designs when Lead opens it, then stops (superseded 2026-11-25: the earlier "big jobs only" scope; the rule is stated once in `skills/orchestrate/SKILL.md`, "Planning"). | Build. Follow the work. Get opened for a change whose shape is already clear. |
 | **Builder** | wrench | Code: test first, the change, the commit. | Research beyond the code it touches. |
 | **Scout** | magnifier | Research, reading, sweeps, report pages (Case research, Decision flow, Wrap content). | Decide for the owner. |
 | **Sentry** | shield | Watch duty: mail checks, waiting on an outside event, polling a state. | Judge content; it reports what it saw and stops. |

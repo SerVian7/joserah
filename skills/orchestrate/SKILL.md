@@ -80,8 +80,8 @@ A wave with one folder or one stage gets no manager: the layer costs a full agen
 
 ## Crew
 
-Off by default; `"crew": true` in `.joserah/config.json` switches it on (a `crew` block of overrides
-also counts as on, unless it carries `"enabled": false`); without it the rest of this skill holds as
+On by default (owner, 2026-11-23); `"crew": false` in `.joserah/config.json` switches it off (a `crew` block of overrides
+also counts as on, unless it carries `"enabled": false`); with it off the rest of this skill holds as
 written for crew off. With it on, a small
 fixed crew does the work, each role on the model and effort its generated definition in
 `.claude/agents/` carries (from config):
@@ -90,13 +90,14 @@ fixed crew does the work, each role on the model and effort its generated defini
 |---|---|---|
 | **Voice** (the main session) | Talks to the owner and only talks: answers a one-lookup question itself, talks through and records what the owner tells, comments on or gives feedback about (that is not a work order: work goes to Lead or any agent only when the owner asks for work to be done), keeps the Daily Tracker (its job files), relays to and from Lead. Never prepares a page, researches, plans or edits another file. | the session's own model |
 | **Lead** | Manager and brain, one per conversation: turns the request into jobs, briefs the workers, checks every result, keeps the Ledger, writes the journal line and Distill. Never addresses the owner. | medium |
-| **Architect** | Plans and designs; big jobs only (more than one defensible design, or too large to hold at once). | heavy; extreme with the owner told first |
+| **Architect** | Plans and designs when Lead opens it (see Planning below); plans, decides and stops. | heavy; extreme with the owner told first |
 | **Builder** | Code: test first, the change, the commit. | heavy |
 | **Scout** | Research, reading, sweeps, report pages (Case research, Trail, Wrap content). | medium |
 | **Sentry** | Watch duty: mail checks, an outside event, a polled state. Reports what it saw and stops. | simple |
 
 - **Who talks to whom.** Owner ↔ Voice ↔ Lead ↔ workers. A worker never addresses Voice or the owner.
   Any worker may open sub-workers under the same brief template and rules, and answers for them.
+- **Planning.** Lead opens the Architect whenever a plan is needed or must change (not for a change whose shape is already clear); the Architect plans and stops, it does not follow the work. Lead runs the phases with its workers, on the cheapest tier that fits, checks every result, and goes back to the Architect only when something would change the plan. No other layer sits between Voice, Lead and the workers. This is the one place the rule is written; every other file points here.
 - **Lead's lifetime.** Opened at the first job of a conversation, never for talk alone; resumed by message
   for every later job; one at a time. Near ~300k of context Lead brings its Ledger fully up to date and says
   so; Voice opens a fresh Lead whose brief is the Ledger's path. A finished worker is resumed for the next job
@@ -216,7 +217,7 @@ owner speaks:
 drawn from job files, one per job, in `.joserah/desk/jobs/` and served from `.joserah/desk/artifacts/tracker/`
 (set up once with `node "${CLAUDE_PLUGIN_ROOT}/tools/jobs-install.js"`). You write jobs, the hooks write who is working, the
 page draws everything and `tools/jobs-check.js` (run by a hook on every write) enforces the rules: no layout rule lives in this prompt.
-Never ask about the Tracker, never announce it; a reply ends with its link only when `"replyLink": true` is in `.joserah/config.json` (off by default, owner 2026-11-17).
+Never ask about the Tracker, never announce it; give its link only when the owner asks for it (owner, 2026-11-17).
 
 - **One file per job**, `jobs/<slug>.json` (lowercase ascii and dashes), written whole with the Write tool, no read first; an update overwrites that one file:
   `{"title","project","state","note","url","label","unattended","started","finished"}`. `project` is the group; the title never repeats it.

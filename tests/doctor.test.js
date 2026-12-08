@@ -763,13 +763,17 @@ test('doctor: crew definitions — missing, stale, config typo, fresh pass, crew
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /crew config: unknown role "scuot"/);
 
-  for (const off of [{ crew: false }, { crew: undefined }]) {
-    setCfg(off);
-    r = runTool('doctor.js', [dir]);
-    assert.strictEqual(r.status, 0, r.stdout);
-    assert.match(r.stdout, /^ok\s+crew definitions current\s+— the crew is off: nothing to generate$/m, 'crew off or absent: listed, ok');
-    assert.doesNotMatch(r.stdout, /^(warn|FAIL)\s+crew/m, 'and never a finding');
-  }
+  setCfg({ crew: false });
+  r = runTool('doctor.js', [dir]);
+  assert.strictEqual(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^ok\s+crew definitions current\s+— the crew is off: nothing to generate$/m, 'crew false: listed, ok');
+  assert.doesNotMatch(r.stdout, /^(warn|FAIL)\s+crew/m, 'and never a finding');
+
+  setCfg({ crew: undefined });
+  runTool('crew.js', [dir]);
+  r = runTool('doctor.js', [dir]);
+  assert.strictEqual(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^ok\s+crew definitions current\s+— 5 definitions$/m, 'crew absent: on by default (owner, 2026-11-23)');
 });
 
 test('doctor: an owner file under a crew role name is reported, not failed', (t) => {

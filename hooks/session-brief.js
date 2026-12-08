@@ -18,6 +18,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { findWorkspace, readConfig, stubText, isStub, sweepDue } = require('./lib/workspace');
 const { withinBudget } = require('./lib/standing-context');
+const { readText, pad, isoDate, firstNOpenTasks, dateLines, tasksBlock, journalBlock, learnedBlock } = require('./lib/brief-parts');
 
 const ROOT = findWorkspace(process.cwd());
 if (!ROOT) process.exit(0);
@@ -206,15 +207,6 @@ function updateLines(cfg, now) {
   return lines;
 }
 
-function readText(p) {
-  try { return fs.readFileSync(p, 'utf8'); } catch { return ''; }
-}
-function pad(n) { return String(n).padStart(2, '0'); }
-function isoDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
-function weekday(d) {
-  return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()];
-}
-
 // stubText and isStub live in lib/workspace.js: the sweep check counts journal
 // days by the same rule.
 
@@ -225,107 +217,6 @@ function ensureDailyStub(today) {
     fs.writeFileSync(p, stubText(today), 'utf8');
   }
   return p;
-}
-
-// 0.13.4: today's journal was the one uncapped part of the brief — 5,394 of
-// 10,062 characters in a mature workspace, enough to push the learnings past
-// the budget. Its head (title and Top of mind) and its newest lines are what a
-// session needs; the middle is announced, never dropped silently.
-const JOURNAL_TAIL_CHARS = 1500;
-function cappedJournal(text) {
-  // The head ends where the section after "Top of mind" begins; a head that
-  // is itself huge shrinks to the title line.
-  const second = text.indexOf('\n## ', text.indexOf('## ') + 1);
-  let headEnd = second === -1 ? 0 : second + 1;
-  if (!headEnd || headEnd > JOURNAL_TAIL_CHARS) headEnd = text.indexOf('\n') + 1;
-  if (text.length - headEnd <= JOURNAL_TAIL_CHARS) return text;
-  // The tail starts on a line boundary, so no entry arrives cut mid-line.
-  const from = text.length - JOURNAL_TAIL_CHARS;
-  const tailStart = text.indexOf('\n', from - 1) + 1 || from;
-  return `${text.slice(0, headEnd)}\n[cut] ${tailStart - headEnd} character(s) of today's journal omitted here; ` +
-    `open the file for them.\n\n${text.slice(tailStart)}`;
-}
-
-// A task is often a wrapped paragraph, not one line — the marker plus its
-// indented continuation lines, ending at the next `- [ ]` or a blank line.
-// Keeping only the marker line handed the briefing half a sentence; one
-// session was told a task concerned "Işılay Gece, Orhan" and nothing
-// further. The cap below is a character budget, not a task count: a line
-// count has no relationship to how much of the briefing one long task
-// consumes, and would either cut a task short again or, for short one-line
-// tasks, stop well before the budget is actually used.
-function firstNOpenTasks(p, maxChars) {
-  const lines = readText(p).split(/\r?\n/);
-  const out = [];
-  let used = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (!lines[i].trim().startsWith('- [ ]')) continue;
-    const block = [lines[i].trim()];
-    let j = i + 1;
-    while (j < lines.length && /^\s+\S/.test(lines[j])) {
-      block.push(lines[j].trim());
-      j++;
-    }
-    const task = block.join(' ');
-    // At least one task always goes through, even over budget — an empty
-    // briefing is worse than one long task, and this is still whole, never
-    // cut mid-sentence.
-    if (out.length && used + task.length > maxChars) break;
-    out.push(task);
-    used += task.length;
-    i = j - 1;
-  }
-  return out;
-}
-
-function lastLearnedEntries(p, n, indexChars) {
-  const sections = [];
-  let current = null;
-  for (const line of readText(p).split(/\r?\n/)) {
-    if (line.startsWith('## ')) {
-      if (current) sections.push(current.join('\n').trimEnd());
-      current = [line];
-    } else if (current) current.push(line);
-  }
-  if (current) sections.push(current.join('\n').trimEnd());
-  // `slice(0, n)` was "the newest" only while the file happened to be written
-  // newest-first, and nothing enforces that: an entry appended at the bottom —
-  // or a whole file kept oldest-first — silently never reaches a session, which
-  // is the worst failure this hook has, because the owner sees their rule
-  // written down and assumes it is in force. So pick by the date in the
-  // heading, not by position. Sections whose heading carries no date (a
-  // `## Relations` or `## Claims` block at the end of the file) are not
-  // learnings and are never candidates.
-  const dated = [];
-  for (const s of sections) {
-    const m = /^##\s+(\d{4}-\d{2}-\d{2})/.exec(s);
-    if (m) dated.push({ date: m[1], text: s });
-  }
-  // Stable within the same date: whichever came first in the file stays first,
-  // so a day's entries keep the order their author wrote them in.
-  const newestFirst = dated
-    .map((d, i) => ({ ...d, i }))
-    .sort((a, b) => (a.date === b.date ? a.i - b.i : (a.date < b.date ? 1 : -1)));
-  const full = newestFirst.slice(0, n).map((d) => d.text).join('\n\n');
-  // `n` in full was itself a silent cap: a fourth rule the owner wrote down was
-  // invisible to every session, and nothing said so. The rest are named — one
-  // heading per line — so a session at least knows the rule exists and can open
-  // the file. Only the index is bounded: with hundreds of rules it is the index
-  // that gets cut, never a full entry, and the cut says how many were left out
-  // so "no more rules" and "no more room" can never look the same.
-  const rest = newestFirst.slice(n).map((d) => `- ${d.text.split('\n')[0].replace(/^##\s+/, '')}`);
-  if (!rest.length) return full;
-  const budget = indexChars || 800;
-  let used = 0;
-  const shown = [];
-  for (const line of rest) {
-    if (used + line.length + 1 > budget) break;
-    shown.push(line);
-    used += line.length + 1;
-  }
-  const missing = rest.length - shown.length;
-  if (missing) shown.push(`- …and ${missing} more, all in .joserah/learned.md`);
-  return `${full}\n\nAlso on record, in full in .joserah/learned.md:\n${shown.join('\n')}`;
 }
 
 // Local-only staleness signal: no git, no network, modification times only.
@@ -445,20 +336,13 @@ const dailyPath = ensureDailyStub(today);
 // arrives as its own hook command, and nothing guarantees the order two
 // commands are delivered in, so the block says out loud where it belongs
 // instead of relying on being last in the file.
-const parts = [
-  '## Right now (computed for this session)',
-  'This block is computed for this session and is read last, after the standing layers.',
-  `${today} ${pad(now.getHours())}:${pad(now.getMinutes())}, ${weekday(now)}.`,
-  `Workspace: ${cfg.workspaceName || path.basename(ROOT)} (${ROOT})`,
-];
+const parts = dateLines(ROOT, cfg, now);
 
-const tasks = firstNOpenTasks(path.join(ROOT, '.joserah', 'desk', 'tasks', 'now.md'), 1500);
-if (tasks.length) parts.push('\n### Current focus (.joserah/desk/tasks/now.md)\n' + tasks.join('\n'));
+const tasks = tasksBlock(ROOT);
+if (tasks) parts.push(tasks);
 
-const dailyText = readText(dailyPath);
-if (dailyText.trim() && !isStub(dailyText, today)) {
-  parts.push(`\n### Today's journal (.joserah/desk/daily/${today.slice(0, 4)}/${today}.md)\n${cappedJournal(dailyText)}`);
-}
+const journal = journalBlock(ROOT, today);
+if (journal) parts.push(journal);
 
 // 0.13.4: ahead of the learnings. The budget cut takes the end, and these are
 // the lines that exist to be acted on; the learnings are always on file.
@@ -470,8 +354,8 @@ for (const line of updateLines(cfg, now)) parts.push('\n' + line);
 
 for (const block of memoryBlocks(cfg, now)) parts.push('\n' + block);
 
-const learned = lastLearnedEntries(path.join(ROOT, '.joserah', 'learned.md'), 3);
-if (learned) parts.push('\n### Recent learnings (.joserah/learned.md)\n' + learned);
+const learned = learnedBlock(ROOT);
+if (learned) parts.push(learned);
 
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
