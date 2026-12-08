@@ -68,16 +68,25 @@ with defaults.
   "enabled": true,
   "lead":      { "model": "opus",   "effort": "medium" },
   "architect": { "model": "opus",   "effort": "high" },
-  "builder":   { "model": "opus",   "effort": "high" },
+  "builder":   { "model": "sonnet", "effort": "high" },
   "scout":     { "model": "sonnet", "effort": "medium" },
   "sentry":    { "model": "haiku",  "effort": "low" }
 }
 ```
 
-- Defaults (owner, 2026-10-05): Lead Opus 5.5 medium; Architect Opus 5.5 high; Builder Opus 5.5 high; Scout
-  Sonnet 5.5 medium; Sentry Haiku 4.5 low. The model value is written verbatim into the agent definition's
+- ~~Defaults (owner, 2026-10-05): Lead Opus 5.5 medium; Architect Opus 5.5 high; Builder Opus 5.5 high; Scout
+  Sonnet 5.5 medium; Sentry Haiku 4.5 low.~~ superseded: the 2026-12-09 decisions below (Builder `sonnet`).
+  The model value is written verbatim into the agent definition's
   `model:` field, so it takes whatever that field accepts (alias or full id). Checked at build (claim lines
   below): each alias resolves to the owner's choice, so the aliases stay and no full id is pinned.
+  - [decision] crew default models -> Voice `sonnet` (the main session, only where the user chose none), Lead `opus`, Architect `opus`, Builder `sonnet`, Scout `sonnet`, Sentry `haiku`; one default, no levels
+    date: 2026-12-09 · by: owner · source: "aslında tek bir default olsun voice sonnet olsun abi"
+  - [decision] Haiku -> only short, bounded jobs; no role whose context grows long runs on Haiku; Haiku is not Voice and not Lead; a generated Haiku role carries `autoCompactWindow: 100000`
+    date: 2026-12-09 · by: owner · source: "haiku 100k tokeni aşınca daha pahalıya gelir"
+  - [decision] screen and KVM driving -> a short bounded job for Sentry; the agent that opened it verifies its report
+    date: 2026-12-09 · by: owner · source: "KVM kontrolü gibi işler de rol oynayabilir yani."
+  - [decision] Fable -> never in the shipped default; never picked by detection; started only where the user's own `crew` config line names it
+    date: 2026-12-09 · by: owner · source: "bak bu riskli", "krediden kullandı"
   - [measurement] Agent `model: opus` -> `claude-opus-5-5` (Opus 5.5)
     condition: Claude Code 2.1.289 · Agent tool `model` alias, id read by the agent from its own system prompt ·
     Windows 11 · date: 2026-10-05 · by: Builder
@@ -88,7 +97,11 @@ with defaults.
     reports the same id in its init event
     condition: Claude Code 2.1.289 · Agent tool `model` alias, id read by the agent from its own system prompt ·
     Windows 11 · date: 2026-10-05 · by: Builder
-- **Voice has no entry.** It runs on the session model the owner chose; Joserah never sets it.
+- ~~**Voice has no entry.** It runs on the session model the owner chose; Joserah never sets it.~~ superseded: the 2026-12-09
+  decisions above. Voice has no `crew` entry, but the plugin gives the main session a default (`sonnet`) with
+  `env.ANTHROPIC_DEFAULT_MODEL` in the workspace's `.claude/settings.json`, which Claude Code applies only where no `/model`
+  choice, `model` key, `--model` or `ANTHROPIC_MODEL` names a model (`tools/lib/voice-model.js`; the stamp `voiceModelStamp`
+  in `config.json` tells the plugin's line from the user's, which is never changed).
 - A missing role or field falls back to its default. An unknown role or effort value is an error the
   generator reports, never silently dropped.
 - `"enabled": false` (or `"crew": false`) switches the crew off: the workspace runs as today (orchestrate

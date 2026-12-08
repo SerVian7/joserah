@@ -119,6 +119,8 @@ one line, overwrite nothing. Exit 1 → a typo in the `crew` block of `config.js
 key; say it in one line and let the owner fix it. With the crew off (`"crew": false` or
 `"enabled": false`; no `crew` key counts as on) it writes nothing and removes nothing (`skipped-off <role>`): the owner may keep it off and still use the roles.
 
+The same step also gives the main session its default model: one `voice` line (`wrote|ok|kept-owner|removed voice`) for `env.ANTHROPIC_DEFAULT_MODEL` (`sonnet`) in the workspace's `.claude/settings.json`, written only where the owner chose no model there (a `model` key or a line of their own is never changed; a crew switched off takes the plugin's own line out again). To run the Architect on `fable` the owner adds `"crew": { "architect": { "model": "fable" } }` to `config.json` and runs this step; it keeps that line on every later update.
+
 Note before running it whether `.claude/agents/` existed. Claude Code watches that folder and picks up a
 changed file on the next delegation, but only if the folder existed when the session started: when this
 run created it for the first time, a **restart** is needed once, told in one line. With `devMode` off

@@ -394,3 +394,41 @@ test('sweep: the ledger is stamped from the workers\' lists, never from file tim
   assert.ok(text.includes('never a search for recently changed files or file times'));
   assert.ok(text.includes('a pointer to a worker\'s report is not the report'));
 });
+
+// Owner, 2026-12-09: one default model set; Haiku only for short bounded jobs; Fable only where the user's own config
+// names it. The spec's JSON block, the orchestrate text and the code cannot drift apart.
+test('the crew spec\'s JSON block equals the shipped defaults', () => {
+  const { DEFAULTS } = require('../tools/lib/crew-config');
+  const spec = fs.readFileSync(path.join(PLUGIN_ROOT, 'docs', 'specs', '2026-10-05-crew-design.md'), 'utf8');
+  const block = spec.slice(spec.indexOf('## Config')).match(/```json\n(\{\s*"crew"[\s\S]*?\n\})\n```/)
+    || spec.slice(spec.indexOf('## Config')).match(/```json\n("crew": \{[\s\S]*?\n\})\n```/);
+  assert.ok(block, 'the Config section carries the crew JSON block');
+  const crew = JSON.parse(block[1].startsWith('"crew"') ? `{${block[1]}}` : block[1]).crew;
+  const { enabled, ...roles } = crew;
+  assert.strictEqual(enabled, true);
+  assert.deepStrictEqual(roles, DEFAULTS);
+});
+
+test('orchestrate: the Models bullet names the haiku rule and the fable opt-in; the crew-off line carries the haiku clause', () => {
+  const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  const i = text.indexOf('- **Models.**');
+  assert.ok(i >= 0, 'a Models bullet');
+  const bullet = text.slice(i, text.indexOf(' - **', i + 5));
+  assert.match(bullet, /cheaper model for a simple job, never a dearer one/);
+  assert.match(bullet, /`haiku` only for a short, bounded job/);
+  assert.match(bullet, /never for a job whose context will grow long/);
+  assert.match(bullet, /`fable` only where the workspace's config names it/);
+  assert.match(bullet, /never passes `fable` on its own/);
+  assert.match(text, /on the cheapest model that fits \(`haiku` only for a short, bounded job\)/);
+});
+
+test('orchestrate: the Crew table says Voice\'s default, Builder\'s tier, Sentry\'s screen duty and who verifies it', () => {
+  const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
+  const row = (name) => text.split('\n').find((l) => l.startsWith(`| **${name}`));
+  assert.match(row('Voice'), /`sonnet` where the user chose no model/);
+  assert.match(row('Builder'), /\| medium \|$/);
+  assert.match(row('Sentry'), /screen/i);
+  assert.match(row('Sentry'), /KVM/);
+  assert.match(row('Sentry'), /simple \|$/);
+  assert.match(text.replace(/\s+/g, ' '), /agent that opened a Sentry checks its screen report against a reading of its own before believing it/);
+});
