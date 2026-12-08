@@ -119,8 +119,8 @@ const READ_WAIT_MS = 2000;
 const READ_TOOLS = new Set(['inbox', 'files', 'who', 'peers']);
 
 async function main() {
-  const { findWorkspace } = require('../../hooks/lib/workspace');
-  const root = findWorkspace(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+  const { connectRoot } = require('../../hooks/lib/workspace');
+  const root = connectRoot(process.env.CLAUDE_PROJECT_DIR || process.cwd());
   const handlers = {};
   const notes = []; // one-line notes for the next tool result (a moved port, a firewall step the person can take)
   const log = (line) => process.stderr.write(`[connect] ${line}\n`);

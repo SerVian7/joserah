@@ -9,7 +9,7 @@
 'use strict';
 const net = require('net');
 const path = require('path');
-const { findWorkspace } = require('../hooks/lib/workspace');
+const { connectRoot } = require('../hooks/lib/workspace');
 
 function die(msg) { process.stderr.write(msg + '\n'); process.exit(1); }
 
@@ -81,7 +81,7 @@ function status(root) {
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
-const root = findWorkspace(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+const root = connectRoot(process.env.CLAUDE_PROJECT_DIR || process.cwd());
 if (!root) die('Not inside a Joserah workspace.');
 if (cmd === 'setup') setup(root, parse(rest));
 else if (cmd === 'status') status(root);
