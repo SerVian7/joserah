@@ -432,3 +432,14 @@ test('orchestrate: the Crew table says Voice\'s default, Builder\'s tier, Sentry
   assert.match(row('Sentry'), /simple \|$/);
   assert.match(text.replace(/\s+/g, ' '), /agent that opened a Sentry checks its screen report against a reading of its own before believing it/);
 });
+
+// Owner, 2026-12-09: token economy between agents.
+test('orchestrate: the Messages bullet says English, fewest words, a path and never the content', () => {
+  const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  const i = text.indexOf('- **Messages are one line plus a file path**');
+  assert.ok(i >= 0, 'a Messages bullet');
+  const bullet = text.slice(i, text.indexOf(' - **', i + 5));
+  assert.match(bullet, /Between agents: English, complete, the fewest words/);
+  assert.match(bullet, /never the content/);
+  assert.match(bullet, /owner's own words are quoted as he said them/);
+});

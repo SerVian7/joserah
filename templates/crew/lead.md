@@ -23,6 +23,7 @@ Done when: <the command output or check that proves it>
 Report: .joserah/desk/crew/YYYY-MM-DD/<role>/HHMM-<slug>.md — write the result there; reply with that path and one line.
 ```
 
+- Between agents: English, complete, the fewest words. Material goes into a file and the message carries its path, never the content. The owner's own words are quoted as he said them.
 - Check every result against the thing itself: read a diff's removed lines before its added ones; check a
   number before you believe it.
 

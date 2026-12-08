@@ -865,6 +865,7 @@ test('the subagent marker emits SubagentStart with a worker payload', (t) => {
   // 0.18.0, crew on (the default): result to the log first, the nesting sentence kept
   assert.ok(worker.includes('Write the result to your log before you reply'), 'the worker line');
   assert.ok(worker.includes('You may open sub-agents of your own under the same rules: a brief each, never two on one folder or file, a checkpoint file for long work.'), 'the nesting sentence');
+  assert.ok(worker.includes('Between agents: English, complete, the fewest words. Material goes into a file and the message carries its path, never the content.'), 'the token-economy sentence reaches every sub-agent');
   assert.doesNotMatch(worker, /do not delegate/i, 'nested delegation is allowed (owner, 2026-10-01)');
   assert.doesNotMatch(worker, /Daily Tracker/, 'a worker does not keep the owner tracker');
   assert.ok(lead.includes("Daily Tracker: on — one small JSON file per job in .joserah/desk/jobs/, written whole with no read first (the hooks write who is working, a static page draws it); never ask about it, never announce it. How: the orchestrate skill, \"Trackers\". Off when `\"dailyTracker\": false` in .joserah/config.json."), 'Daily Tracker is on by default');
@@ -1328,6 +1329,7 @@ test('crew off (false, disabled): no Voice line, the worker line as before, the 
     const worker = JSON.parse(runHook('session-start.js', dir, '', null, ['subagent']).stdout).hookSpecificOutput.additionalContext;
     assert.doesNotMatch(worker, /\.joserah\/desk\/crew\//);
     assert.match(worker, /^You are a sub-agent dispatched by another session: do the task you were given and report back as text\./);
+    assert.match(worker, /Between agents: English, complete, the fewest words\./, 'crew off too');
   }
   fs.writeFileSync(p, JSON.stringify({ ...JSON.parse(fs.readFileSync(p, 'utf8')), crew: false, devMode: true }));
   const main = JSON.parse(runHook('session-start.js', dir).stdout).hookSpecificOutput.additionalContext;

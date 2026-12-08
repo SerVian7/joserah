@@ -261,3 +261,10 @@ test('Sentry carries the screen and KVM duty and Lead the rules that keep Haiku 
   assert.match(lead, /never `fable` unless the workspace's config names it/);
   assert.match(lead, /checks? (its|the) screen report against a reading of (its|your) own before (it )?believ/i);
 });
+
+test('the generated Lead carries the between-agents rule: English, fewest words, a path and never the content', (t) => {
+  const dir = ws(t);
+  runTool('crew.js', [dir]);
+  const lead = fs.readFileSync(agent(dir, 'lead'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(lead, /Between agents: English, complete, the fewest words\. Material goes into a file and the message carries its path, never the content\./);
+});
