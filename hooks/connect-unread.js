@@ -11,7 +11,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { findWorkspace } = require('./lib/workspace');
+const { connectRoot } = require('./lib/workspace');
 const device = require('../tools/connect/device');
 const peerdata = require('../tools/connect/peerdata');
 
@@ -25,7 +25,7 @@ try {
   if (e === 'SessionStart' || e === 'UserPromptSubmit') event = e;
 } catch { /* no input: the usual event */ }
 
-const ROOT = findWorkspace(process.cwd());
+const ROOT = connectRoot(process.cwd());
 if (!ROOT) process.exit(0);
 let info;
 try { info = device.resolve(ROOT); } catch { process.exit(0); }

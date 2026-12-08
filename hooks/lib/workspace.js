@@ -15,6 +15,21 @@ function findWorkspace(startDir) {
   }
 }
 
+/** The workspace Connect belongs to: findWorkspace's, except that a git worktree of a workspace (a session opened in
+ *  <ws>/.claude/worktrees/<name>, say) is the main workspace, so the machine keeps one identity. null outside one. */
+function connectRoot(startDir) {
+  const ws = findWorkspace(startDir);
+  if (!ws) return null;
+  try {
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(path.join(ws, '.git'), 'utf8'));
+    const gitdir = path.resolve(ws, m[1]);
+    const common = path.resolve(gitdir, fs.readFileSync(path.join(gitdir, 'commondir'), 'utf8').trim());
+    const main = path.dirname(common);
+    if (path.basename(common) === '.git' && fs.existsSync(path.join(main, MARKER))) return main;
+  } catch { /* not a linked worktree: .git is a folder, or absent */ }
+  return ws;
+}
+
 function readConfig(root) {
   try {
     return JSON.parse(fs.readFileSync(path.join(root, MARKER), 'utf8').replace(/^\uFEFF/, ''));
@@ -61,4 +76,4 @@ function sweepDue(root, cfg, now = new Date()) {
     due: days >= SWEEP_DUE_DAYS || journalDays >= SWEEP_DUE_JOURNAL_DAYS };
 }
 
-module.exports = { findWorkspace, readConfig, MARKER, stubText, isStub, sweepDue, SWEEP_DUE_DAYS, SWEEP_DUE_JOURNAL_DAYS };
+module.exports = { findWorkspace, connectRoot, readConfig, MARKER, stubText, isStub, sweepDue, SWEEP_DUE_DAYS, SWEEP_DUE_JOURNAL_DAYS };
