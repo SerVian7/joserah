@@ -3,6 +3,24 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## Unreleased
+
+Draft for the next release (the number and the date are set when it is cut). Owner, 2026-12-09.
+
+- **The crew is on unless you switch it off.** A workspace with no `crew` key now gets the crew at its next `/joserah:update`; `"crew": false` in `.joserah/config.json` switches it off.
+- **Cheaper default models, set once.** Builder now runs on `sonnet` (it was `opus`); Lead and Architect stay on `opus`, Scout on `sonnet`, Sentry on `haiku`. `haiku` is used only for short, bounded jobs, and a Haiku role is compacted at a 100k-token window. A `crew` block of your own keeps its models.
+- **The main session starts on `sonnet` where you chose no model.** The update writes `env.ANTHROPIC_DEFAULT_MODEL` into the workspace's `.claude/settings.json`; Claude Code uses it only when nothing else names a model, so a model you saved with `/model`, a `model` key in any settings file, `--model` and `ANTHROPIC_MODEL` all win. To keep your own, pick a model with `/model`, or edit or delete that line (the plugin does not put it back); `"crew": false` takes the plugin's own line out.
+- **Fable is never started by default.** It can bill your paid usage credits without asking. To run the Architect on it, put `"crew": { "architect": { "model": "fable" } }` in `.joserah/config.json` and run `/joserah:update`; the update keeps that line.
+- **Sentry can drive a screen or KVM** for a short, bounded job, exactly the steps briefed; the agent that opened it checks its report before believing it.
+- **Agents talk in English, in the fewest words, and hand material over as a file path**, never pasted.
+- **One planning rule.** Lead opens the Architect whenever a plan is needed or must change; the Architect plans and stops. Merged with 0.25.1's "talking about a topic is not a work order".
+- **The Tracker counts every worker**: ones launched in the foreground, resumed by message or nested inside another.
+- **No standing "end every reply with the Tracker link".** The `replyLink` key and the Stop hook that blocked long chat replies are gone; the assistant gives the link when you ask.
+- **The session brief** lists the newest open tasks first and marks stale ones, reads learnings by date, and includes `.joserah/principles.md` when it exists.
+- **A lowercase file or job name is no longer masked as a secret** in notes the hooks write.
+- **Tests:** no console windows open during a test run, and the suite shares one headless browser.
+- **Prompt version 33.** `/joserah:update` brings your workspace to it.
+
 ## 0.25.1
 
 0.25.1 — telling your assistant something is no longer taken as an order to start work. Owner, 2026-11-27.
