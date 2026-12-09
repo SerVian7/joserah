@@ -21,6 +21,12 @@ test('SubagentStart for lead creates the Ledger and names it', (t) => {
   assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /ledger-0900\.md/);
 });
 
+test('SubagentStart for lead also names the plugin root', (t) => {
+  const ws = wsFor(t);
+  const r = hook(ws, 'subagent-start', JSON.stringify({ session_id: 'S1', agent_id: 'A1', agent_type: 'lead' }));
+  assert.ok(JSON.parse(r.stdout).hookSpecificOutput.additionalContext.includes('Joserah plugin root: ' + PLUGIN_ROOT.replace(/\\/g, '/')));
+});
+
 test('empty or broken payload is a silent no-op', (t) => {
   const ws = wsFor(t);
   for (const p of ['', 'not json', '{', 'null', '"lead"']) {

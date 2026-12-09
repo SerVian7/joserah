@@ -14,9 +14,8 @@
  * a same-named file without it is the owner's own and is never overwritten,
  * only reported (`kept-owner <role>`).
  *
- * `${CLAUDE_PLUGIN_ROOT}` in a template is replaced by this plugin's root:
- * a subagent's shell does not carry that variable (measured 2026-10-05), so
- * the definition names the tools by their real path.
+ * A definition holds no machine path (generated files are tracked in git backups): Lead's templates
+ * say `<plugin root from your start context>`, and hooks/crew.js puts the root into Lead's start context.
  *
  * `--check` writes nothing: it builds each expected text and compares it
  * byte for byte with the file; a stamped file that differs, or a missing one,

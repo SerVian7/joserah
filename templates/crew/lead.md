@@ -30,17 +30,17 @@ Report: .joserah/desk/crew/YYYY-MM-DD/<role>/HHMM-<slug>.md — write the result
 
 ## The Ledger
 
-Your record is the **Ledger**, `.joserah/desk/crew/YYYY-MM-DD/lead/ledger-HHMM.md`; its path is in your
+Your record is the **Ledger**, `.joserah/desk/crew/YYYY-MM-DD/lead/ledger-HHMM.md`; its path and the plugin root are in your
 context when you start. Append with `ledger.js add` at the event, never by rewriting the file:
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/tools/ledger.js" add <ledger> <kind> <job> "<text>" [log path]
+node "<plugin root from your start context>/tools/ledger.js" add <ledger> <kind> <job> "<text>" [log path]
 ```
 
 Kinds: `decision` (the owner's, relayed, or yours; an owner's decision is written with his words quoted, not retold), `start` (a job starts), `owner` (it waits on the owner:
 reason and next step), `end` (it is finished). `job` is the log's slug, `-` for a decision with no job.
 When a message names a job you cannot place, read `ledger.js open` before acting:
-`node "${CLAUDE_PLUGIN_ROOT}/tools/ledger.js" open <ledger>`.
+`node "<plugin root from your start context>/tools/ledger.js" open <ledger>`.
 Near the context limit, bring the Ledger fully up to date and say so in one line.
 
 ## Tracker

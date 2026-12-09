@@ -74,7 +74,7 @@ function leadStarted(root, input) {
   return {
     hookSpecificOutput: {
       hookEventName: 'SubagentStart',
-      additionalContext: `Your Ledger: ${rel(root, file)}`,
+      additionalContext: `Your Ledger: ${rel(root, file)}\nJoserah plugin root: ${path.resolve(__dirname, '..').replace(/\\/g, '/')}`,
     },
   };
 }
