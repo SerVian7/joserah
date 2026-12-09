@@ -1,7 +1,7 @@
 'use strict';
 require('./hide-windows.js');
-// Stop hooks: a plain chat answer is never held, however long it is or whatever it quotes (owner, 2026-11-23:
-// "md leri okuyamıyorum ki"; the old length/fence rule demanded a Markdown file or a page for any long reply).
+// Stop hooks: a plain chat answer is never held, however long it is or whatever it quotes (owner, 2026-11-23: he
+// cannot read Markdown files; the old length/fence rule demanded a Markdown file or a page for any long reply).
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

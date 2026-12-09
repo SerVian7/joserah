@@ -67,7 +67,7 @@ function identityLines(cfg, WORKER) {
   if (!WORKER && cfg.sharedMemoryAutoPush === true) {
     who.push("Shared-memory pushes: automatic — push a joined shared memory without waiting for a yes and report the push notice's file list in one line; ask first only when something is genuinely problematic (another member's content removed, personal data, a rules change you are unsure of). Off when `sharedMemoryAutoPush` is not true in .joserah/config.json.");
   }
-  // 0.18.0 (owner, 2026-10-05): the crew. On by default since 2026-11-23 (owner: "ekip ayar açık olur"); off only
+  // 0.18.0 (owner, 2026-10-05): the crew. On by default since 2026-11-23 (owner, 2026-11-23: the crew should be on by default, switchable off); off only
   // with `"crew": false` or a block saying `"enabled": false`; a block with a typo still counts as on here —
   // the generator refuses it loudly and doctor reports it. Voice is the main
   // session: it only talks, and the work goes to Lead. Lines kept short: they share
