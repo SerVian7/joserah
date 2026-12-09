@@ -131,7 +131,7 @@ function cappedJournal(text) {
 // A task is often a wrapped paragraph, not one line — the marker plus its
 // indented continuation lines, ending at the next `- [ ]` or a blank line.
 // Keeping only the marker line handed the briefing half a sentence; one
-// session was told a task concerned "Işılay Gece, Orhan" and nothing
+// session was told a task concerned "Ayşe Güneş, Kerem" and nothing
 // further. The cap below is a character budget, not a task count: a line
 // count has no relationship to how much of the briefing one long task
 // consumes, and would either cut a task short again or, for short one-line
