@@ -27,6 +27,8 @@ test('only a browser of ours whose owner is gone is stale: marker + port + owner
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => B.processes().some((p) => p.pid === pid);
+// A killed browser lingers in the process table for a moment, longer on a loaded machine: wait (at most ~15 s, counted) for it to go.
+const goneSoon = async (pid) => { for (let i = 0; i < 30 && alive(pid); i++) await sleep(500); return !alive(pid); };
 const mine = () => B.processes().filter((p) => B.isOurs(p) && (p.cmd || '').includes(`joserah-browser-${process.pid}-`));
 const kill = (pid) => spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
 
@@ -41,8 +43,8 @@ test('pages share one browser (the cap is one), and shutdown stops it and remove
   assert.strictEqual(await c.eval('1+1'), 2, 'and the last page still works');
   c.close();
   B.shutdown();
-  assert.ok(!alive(pid), 'shutdown stops the browser');
-  assert.ok(!fs.existsSync(dir), 'and its profile folder is gone');
+  assert.ok(await goneSoon(pid), 'shutdown stops the browser');
+  assert.ok(!fs.existsSync(dir), 'and its profile folder is gone, left: ' + (fs.existsSync(dir) ? fs.readdirSync(dir).join(',') : ''));
   assert.strictEqual(mine().length, 0);
 });
 
@@ -71,7 +73,7 @@ test('a browser left by a process that was hard-killed (what `node --watch` does
   const gone = B.sweepStale();
   await sleep(500);
   assert.ok(gone.includes(orphan.pid), `swept ${gone}`);
-  assert.ok(!alive(orphan.pid), 'the orphan is stopped');
+  assert.ok(await goneSoon(orphan.pid), 'the orphan is stopped');
   assert.ok(!fs.existsSync(orphan.dir), 'and its profile folder removed');
   assert.ok(alive(livePid), 'the live owner\'s browser stays');
   assert.ok(alive(realPid), 'another profile Edge stays');

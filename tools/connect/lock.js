@@ -8,7 +8,9 @@ const path = require('path');
 const crypto = require('crypto');
 
 const STALE_MS = 10 * 1000;
-const WAIT_MS = 5 * 1000;
+// Longer than STALE_MS, so a waiter can break a lock that is too old before it gives up; and a loaded machine (the full test suite) can stall a
+// holder for seconds: a session start waiting 15 s is better than one failing at 5 s.
+const WAIT_MS = 15 * 1000;
 const BUSY = new Set(['EEXIST', 'EPERM', 'EACCES', 'EBUSY']); // what a lock that exists or is being removed looks like on Windows
 
 const held = new Set();
@@ -46,13 +48,15 @@ function acquire(lock, waitMs, staleMs) {
   }
 }
 
+// A scanner or indexer can hold the file for a while: an unlink given up too soon leaves a lock whose owner is alive, which nobody may break,
+// and this very process then waits out WAIT_MS for itself. So keep trying for about 2 s (counter-bound).
 function release(lock, stamp) {
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 200; i++) {
     try {
       if (fs.readFileSync(lock, 'utf8') !== stamp) return; // broken as stale and taken by someone else: not ours to remove
       fs.unlinkSync(lock);
       return;
-    } catch (e) { if (e.code === 'ENOENT') return; sleep(5); }
+    } catch (e) { if (e.code === 'ENOENT') return; sleep(10); }
   }
 }
 

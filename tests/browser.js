@@ -32,9 +32,9 @@ function isOurs(p) {
   return /^(msedge|chrome)\.exe$/i.test(p.name || '') && !/--type=/.test(cmd) && /--remote-debugging-port=/.test(cmd) && !!d && path.basename(d).startsWith(PREFIX);
 }
 const kill = (pid) => { try { spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* gone */ } };
-// A killed browser's files stay locked for a moment (up to a few seconds): retry; what is left is removed by the next start's sweep.
+// A killed browser's files stay locked for a moment (up to a few seconds, longer on a loaded machine: 20 s at most): retry; what is left is removed by the next start's sweep.
 const rm = (dir) => {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 100; i++) {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* locked */ }
     if (!fs.existsSync(dir)) return;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);

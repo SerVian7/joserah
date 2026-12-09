@@ -191,3 +191,14 @@ test('keeper: another error is reported and retried', T, async (t) => {
   assert.ok(await until(() => k.listening));
   assert.deepStrictEqual(errs, ['EODD', 'EODD']);
 });
+
+test('a lock whose unlink is refused for a while (scanner, indexer) is still released, so this process can take it again', (t) => {
+  const file = path.join(tmpdir(t), 'u.json');
+  const { withLock } = lock();
+  const real = fs.unlinkSync; let refused = 0;
+  fs.unlinkSync = (p, ...a) => { if (String(p).endsWith('.lock') && refused < 12) { refused++; const e = new Error('EPERM: operation not permitted, unlink'); e.code = 'EPERM'; throw e; } return real(p, ...a); };
+  t.after(() => { fs.unlinkSync = real; });
+  withLock(file, () => 1);
+  assert.ok(!fs.existsSync(file + '.lock'), 'the lock file is gone, not left for 5 s of waiting on ourselves');
+  assert.strictEqual(withLock(file, () => 2, { waitMs: 300 }), 2);
+});
