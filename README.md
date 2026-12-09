@@ -90,6 +90,28 @@ reads `research.trustedSources` there, a list of the shops you trust.
 source underneath. A number without a source carries no weight. A refuted claim is struck through,
 never deleted.
 
+## The crew
+
+In Claude Code the crew is on by default (0.26.0). The main session only talks to you. The work goes
+to **Lead**, who briefs **Architect** (plans), **Builder** (code), **Scout** (research and reports)
+and **Sentry** (watching, short jobs, screen and KVM driving) and keeps the Ledger. Switch it off with
+`"crew": false` in `.joserah/config.json`; nothing else changes.
+
+| Role | Model | Notes |
+|---|---|---|
+| Main session | `sonnet` | Set through `ANTHROPIC_DEFAULT_MODEL`, only where you chose no model yourself |
+| Lead, Architect | `opus` | Both preload the `orchestrate` skill |
+| Builder, Scout | `sonnet` | |
+| Sentry | `haiku` | Short, bounded jobs only; compacted at a 100k-token window |
+
+Override a role with `"crew": { "<role>": { "model": "...", "effort": "..." } }`; your own block is kept
+on update. **Fable is never on by default**, because it bills paid usage credits. To run the Architect
+on it, set `"crew": { "architect": { "model": "fable" } }` in `.joserah/config.json` and run
+`/joserah:update`.
+
+To save tokens, agents hand material to each other by file path and talk in English, complete and in
+few words. You still speak your own language to the assistant.
+
 ## Shared memory
 
 A *Joserah Memory* is a team's shared memory in its own git repository: plain records, a few tools and
@@ -118,6 +140,7 @@ memory's tools and rules and pushes them after the usual notice. Without Joserah
 | `/joserah:sweep` | Tidy the notes and turn their numbers into sourced claim lines |
 | `/joserah:correspondence` | Mail in and out: who it may go to, what a counterparty's message is worth, and the template it is sent in |
 | `/joserah:orchestrate` | Hand work to background agents, brief them, check what comes back |
+| `/joserah:handoff` | End a session with a note the next one can continue from without re-deciding anything |
 | `/joserah:feedback` | Send the developer an anonymised note when Joserah itself misbehaves |
 
 ## Layout
