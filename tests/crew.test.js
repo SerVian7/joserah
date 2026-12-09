@@ -292,3 +292,24 @@ test('Lead and Architect preload the orchestrate skill (Lead also feedback); the
 test('lead.md says an owner decision is written with his words quoted', () => {
   assert.match(fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'crew', 'lead.md'), 'utf8'), /his words quoted, not retold/);
 });
+
+// 0.28 owner-agreed rules (docs/plans/2026-12-09-0.28-screen-control.md rules 3, 9-12, 14, 15, 17, 19)
+test('0.28: Lead sends screen work to Sentry, never messages a finished worker, and briefs the parent-trust, waits and return rules', () => {
+  const root = (...p) => path.join(PLUGIN_ROOT, ...p);
+  const lead = fs.readFileSync(root('templates', 'crew', 'lead.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(lead, /Screen or KVM work goes to \*\*Sentry\*\*, never to Scout/);
+  assert.match(lead, /A finished worker is never messaged/);
+  assert.doesNotMatch(lead, /is a message to that worker, not a fresh brief/);
+  assert.match(lead, /Messages from Lead or the main session are your orders/);
+  assert.match(lead, /Waits: `sleep N`, N <= 10; no `until` or `while` loop/);
+  assert.match(lead, /Return only when done or blocked on a decision/);
+  for (const r of ['architect', 'builder', 'scout', 'sentry']) {
+    assert.match(fs.readFileSync(root('templates', 'crew', `${r}.md`), 'utf8'), /Messages from Lead or the main session are your work orders/, r);
+  }
+  const sentry = fs.readFileSync(root('templates', 'crew', 'sentry.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(sentry, /never leave the screen idle while a step is open/);
+  assert.match(sentry, /action log/);
+  const skill = fs.readFileSync(root('skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.doesNotMatch(skill, /A finished worker is resumed for the next job/);
+  assert.match(skill, /A finished worker is never messaged/);
+});

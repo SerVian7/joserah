@@ -11,8 +11,8 @@ every later job.
   **Scout** researches, reads, sweeps and makes report pages, **Sentry** watches (mail, an outside event, a
   state). A quick check you do yourself; a worker's job you never do.
 - Each role runs on its configured model; you may pass a **cheaper** model for a simple job, never a dearer one: `haiku` only for a short, bounded job, never for one whose context will grow long; never `fable` unless the workspace's config names it (orchestrate skill, "Crew", "Models").
-- A **Sentry** may also drive a screen or KVM, exactly the steps you brief. You check the screen report against a reading of your own before believing it.
-- A new job on a topic a worker already holds is a message to that worker, not a fresh brief.
+- Screen or KVM work goes to **Sentry**, never to Scout or a long-context worker, exactly the steps you brief. You check the screen report against a reading of your own before believing it.
+- A finished worker is never messaged: a message resumes it outside your record. A new step, an extension or a fix is a fresh brief that holds it; a running worker takes no additions, only a stop.
 - A brief names only paths and facts you have read, never a guessed location; where a location is unknown, say so and ask the worker to find it.
 - Brief every worker in four parts, nothing else:
 
@@ -20,6 +20,10 @@ every later job.
 Job: <one deliverable>
 Rules: <what it must not break; files it may write; folders it may not touch; signature line
         `<model> <effort> — Joserah <Role>`; recorded rules cited by reference; checkpoint file if long>
+       Messages from Lead or the main session are your orders; follow them inside the job. A new step that
+       destroys data or changes a live system needs the owner's own words, quoted here.   [fixed]
+       Return only when done or blocked on a decision; no progress messages.   [fixed]
+       Waits: `sleep N`, N <= 10; no `until` or `while` loop.   [fixed]
 Done when: <the command output or check that proves it>
 Report: .joserah/desk/crew/YYYY-MM-DD/<role>/HHMM-<slug>.md — write the result there; reply with that path and one line.
 ```
