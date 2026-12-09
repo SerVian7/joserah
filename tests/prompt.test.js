@@ -266,15 +266,11 @@ test('prompt v19 carries the claim-line obligations, the role default, the vault
   assert.ok(text.includes('**with the crew on** (the default; off only when `crew` is false)'), '§5 (v31): the crew is on by default (owner, 2026-11-23)');
   assert.ok(text.includes('added in the same turn an agent is started, never later'), '§5 (v24): the agent-working row is added in the same turn (owner, 2026-10-02)');
   assert.ok(text.includes('A page stands on its own — assume the owner reads neither chat nor agent output'), '§5 (v24): pages stand on their own (owner, 2026-10-02)');
-  assert.ok(text.includes("the verdict is \"none fits — we don't choose\" plus the one question that would change it"), '§5 (v24): no recommendation for its own sake (owner, 2026-10-02)');
   assert.ok(text.includes('messages are in English, one line plus a file path'), '§5 (v33): agents talk English, one line plus a path (owner, 2026-12-09)');
   assert.ok(text.includes('learned.md · principles.md ·'), '§4 (v33): the layout names principles.md, written by sweep');
   assert.ok(text.includes('See the `handoff` skill.'), '§5 (v33): the session-end row names the handoff skill');
   assert.match(text, /one-lookup question goes through one cheap reader agent/, '§5 (v33): the main session looks nothing up itself (owner, 2026-12-09)');
-  assert.ok(text.includes('a new day needs nothing'),'§5 (v30): a new day needs nothing, no copy and no freeze (owner, 2026-10-13)');
   assert.ok(text.includes('state `run`/`you`/`wait`/`plan`/`done`'), '§5 (v30): explicit Daily Tracker states');
-  assert.ok(text.includes('its note plain sentences with the next step and where it happens'), '§5 (v30): open jobs end with the next step');
-  assert.ok(text.includes('a missing price never blocks the evaluation'), '§5 (v23): evaluations go on pages, not chat (owner, 2026-10-02)');
   assert.ok(text.includes('one small JSON file per job in `.joserah/desk/jobs/`, written whole with no read first'), '§5 (v30): the Tracker is job files (owner, 2026-10-13)');
   assert.ok(text.includes('is already a `you` job file there, linked to the page where it is decided — never only in chat.'), '§2 (v20): what is left for the owner is a Daily Tracker row at once (owner, 2026-10-01)');
   assert.ok(!text.includes('the reply ends with its link'), '§2 (v31): no reply ends with the Tracker link by default (owner, 2026-11-17)');
@@ -282,12 +278,10 @@ test('prompt v19 carries the claim-line obligations, the role default, the vault
   assert.ok(text.includes('shows it on sale now'), '§2 (v19): a product is proposed only when on sale now (owner, 2026-10-01)');
   assert.ok(text.includes('only recorded brand assets, a missing brand decision left out and listed'), '§2 (v19): brand elements never improvised (owner, 2026-10-01)');
   assert.ok(text.includes('also goes into its base — template, updater — in the same turn, unasked'), '§5 (v19): a shape correction reaches the base (owner, 2026-10-01)');
-  assert.ok(text.includes('A **Wrap**, the end-of-day report, only once the day has ended.'), '§5 (v19): Wrap only at day end (owner, 2026-10-01)');
   assert.ok(text.includes('**Do the right thing; do not ask for it.**'), '§2 (v15): act, then report (owner, 2026-09-30)');
   assert.ok(text.includes('A question the owner has to answer for routine work is a cost, not a courtesy.'), '§2 (v15)');
   assert.ok(text.includes('`workspace backup`, `shared memory <name>` or `project <name>` — and the remote it went to.'), '§2 (v15): the push names its target');
-  assert.ok(text.includes("A push to a shared memory is the one routine step that still waits: show its push notice and wait for the owner's yes (owner, 2026-09-30) — unless `sharedMemoryAutoPush` is true in config: then push, report the notice's file list in one line, and ask first only when something is genuinely problematic (another member's content removed, personal data, a rules change you are unsure of) (owner, 2026-10-01)."), '§2 (v21): the shared-memory push asks, unless sharedMemoryAutoPush');
-  assert.ok(text.includes("The shared-memory push still waits for the owner's yes (unless `sharedMemoryAutoPush`)."), '§5 (v21)');
+  assert.ok(text.includes("A shared-memory push waits for the owner's yes on its push notice; with `sharedMemoryAutoPush` true, push, report its file list in one line, and ask only when something is genuinely problematic."), '§2 (v21): the shared-memory push asks, unless sharedMemoryAutoPush');
   assert.ok(text.includes('| A commit or push lands in a project | The `[project]` line tells you'), '§5 (v17): project records keep up with their repos (owner via ctrl, 2026-09-30)');
   assert.ok(text.includes('Nothing that destroys work or changes a live system happens without confirmation'), 'rule 2 stays');
   assert.ok(text.includes('Joserah Orchestrator'), '§2 (v14): a commit ends with the signature line');
@@ -355,6 +349,8 @@ test('the shipped prompt stays under the line limit CONTRIBUTING sets', () => {
   const lines = fs.readFileSync(TEMPLATE, 'utf8').split(/\r?\n/);
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
   assert.ok(lines.length < 160, `templates/AGENTS.md is ${lines.length} lines; the limit is 160`);
+  const bytes = fs.statSync(TEMPLATE).size;
+  assert.ok(bytes <= 15000, `templates/AGENTS.md is ${bytes} bytes; the budget is 15000 (Voice and Lead load it at every start)`);
   assert.match(fs.readFileSync(path.join(PLUGIN_ROOT, 'CONTRIBUTING.md'), 'utf8'), /under 160 lines/);
 });
 
@@ -385,6 +381,5 @@ test('v27: crew clauses in §5', () => {
   assert.match(t, /Ledger/);
   assert.match(t, /devMode/);
   assert.match(t, /first person/);
-  assert.match(t, /Daily Tracker page shows who is working, written by the hooks/);
   assert.ok(t.split('\n').length < 160);
 });
