@@ -95,6 +95,8 @@ function kit(t) {
 
 const freePort = () => new Promise((resolve) => { const s = net.createServer(); s.listen(0, LOCAL, () => { const p = s.address().port; s.close(() => resolve(p)); }); });
 const idAt = async (port) => { try { const r = await http.request({ address: LOCAL, port, path: '/id', timeout: 3000 }); return r.status === 200 && r.json ? r.json.keyid : null; } catch { return null; } };
+// a listener started by another process may answer a moment late on a loaded machine: ask again (at most ~10 s, counted) before calling it absent
+const idAtSoon = async (port) => { let v = null; for (let i = 0; i < 40 && !v; i++) { v = await idAt(port); if (!v) await sleep(250); } return v; };
 const waitFor = async (fn, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error('timed out waiting'); await sleep(100); } };
 const devRoot = (home, person) => device.deviceDir(home, person);
 const keyOf = (dev) => JSON.parse(fs.readFileSync(path.join(dev, 'keys', 'connect.json'), 'utf8')).identity;
@@ -136,12 +138,22 @@ test('registerSession from several processes at once loses no session', T, async
   const home = k.tmp();
   const dev = devRoot(home, 'pat-person');
   const names = ['s1', 's2', 's3', 's4', 's5', 's6'];
+  let slowest = 0;
   await Promise.all(names.map((n) => new Promise((resolve, reject) => {
-    const code = `const d=require(${JSON.stringify(path.join(C, 'device.js'))});` +
-      `for(let i=0;i<5;i++)d.registerSession({mode:'owner',deviceRoot:${JSON.stringify(dev)},session:${JSON.stringify(n)},wsRoot:${JSON.stringify(path.join(home, n))}})`;
-    const c = spawn(process.execPath, ['-e', code], { stdio: 'ignore' });
-    c.on('exit', (s) => (s === 0 ? resolve() : reject(new Error('registerSession process failed: ' + s))));
+    const code = `const d=require(${JSON.stringify(path.join(C, 'device.js'))});let m=0;` +
+      `for(let i=0;i<5;i++){const t0=Date.now();d.registerSession({mode:'owner',deviceRoot:${JSON.stringify(dev)},session:${JSON.stringify(n)},wsRoot:${JSON.stringify(path.join(home, n))}});m=Math.max(m,Date.now()-t0)}console.log(m)`;
+    const c = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; let err = '';
+    c.stdout.on('data', (d) => { out += d; });
+    c.stderr.on('data', (d) => { err += d; });
+    c.on('exit', (s) => {
+      slowest = Math.max(slowest, Number(out) || 0);
+      // what a stuck lock looks like, in the failure message: the lock files left and their content
+      const left = fs.existsSync(dev) ? fs.readdirSync(dev).filter((f) => /lock|dead/.test(f)).map((f) => f + '=' + fs.readFileSync(path.join(dev, f), 'utf8').slice(0, 30)).join(';') : '';
+      if (s === 0) resolve(); else reject(new Error('registerSession process failed: ' + s + ' ' + (err.match(/.*Error.*/) || [''])[0] + ' left: ' + left));
+    });
   })));
+  t.diagnostic('slowest registerSession call: ' + slowest + ' ms');
   const map = JSON.parse(fs.readFileSync(path.join(dev, 'sessions.json'), 'utf8'));
   assert.deepStrictEqual(Object.keys(map).sort(), names);
 });
@@ -428,7 +440,7 @@ test('owner workspace: automatic setup creates the device folder under the home 
   assert.ok(fs.existsSync(path.join(dev, 'keys', 'connect.json')), 'the key sits in the device folder');
   assert.ok(!fs.existsSync(path.join(ws, 'keys')), 'not in the workspace');
   assert.ok(!fs.existsSync(path.join(ws, '.joserah', 'connect', 'config.json')));
-  assert.strictEqual(await idAt(c.port), keyOf(dev) && cx.keyid(keyOf(dev).public), 'the listener answers /id with the device key id');
+  assert.strictEqual(await idAtSoon(c.port), keyOf(dev) && cx.keyid(keyOf(dev).public), 'the listener answers /id with the device key id');
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dev, 'listener.json'), 'utf8')).pid, m.child.pid);
 });
 
@@ -444,13 +456,13 @@ test('two workspaces of one person share one identity and one listener; the seco
   const dev = devRoot(home, 'pat-person');
   const port = JSON.parse(fs.readFileSync(path.join(dev, 'config.json'), 'utf8')).port;
   const keyid = cx.keyid(keyOf(dev).public);
-  assert.strictEqual(await idAt(port), keyid);
+  assert.strictEqual(await idAtSoon(port), keyid);
   assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dev, 'sessions.json'), 'utf8'))).sort(), ['w-one', 'w-two']);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dev, 'listener.json'), 'utf8')).pid, m1.child.pid, 'the first holds the port');
   assert.ok(!/another port|because/.test(m2.stderr()), 'waiting for our own listener is not a conflict');
   await m1.stop();
   await waitFor(async () => (JSON.parse(fs.readFileSync(path.join(dev, 'listener.json'), 'utf8')).pid === m2.child.pid));
-  assert.strictEqual(await idAt(port), keyid);
+  assert.strictEqual(await idAtSoon(port), keyid);
   assert.match(m2.stderr(), /took over/);
 });
 
@@ -463,7 +475,7 @@ test('a guest workspace never touches the home and takes its own port when the o
   const n = await freePort();
   const mo = await k.mcp(k.owner('Pat Person', 'W One'), { home: ownerHome, port: n });
   await mo.call('peers');
-  assert.strictEqual(await idAt(n), cx.keyid(keyOf(devRoot(ownerHome, 'pat-person')).public));
+  assert.strictEqual(await idAtSoon(n), cx.keyid(keyOf(devRoot(ownerHome, 'pat-person')).public));
   const gws = k.wsDir({ ownerName: 'Gus Guest', workspaceName: 'Gw', trust: 'guest' });
   const mg = await k.mcp(gws, { home: guestHome, port: n });
   const r = await mg.call('peers');
@@ -473,8 +485,8 @@ test('a guest workspace never touches the home and takes its own port when the o
   const gc = JSON.parse(fs.readFileSync(path.join(gws, '.joserah', 'connect', 'config.json'), 'utf8'));
   assert.notStrictEqual(gc.port, n);
   const gid = cx.keyid(JSON.parse(fs.readFileSync(path.join(gws, 'keys', 'connect.json'), 'utf8')).identity.public);
-  assert.strictEqual(await idAt(gc.port), gid);
-  assert.strictEqual(await idAt(n), cx.keyid(keyOf(devRoot(ownerHome, 'pat-person')).public), 'the owner is undisturbed');
+  assert.strictEqual(await idAtSoon(gc.port), gid);
+  assert.strictEqual(await idAtSoon(n), cx.keyid(keyOf(devRoot(ownerHome, 'pat-person')).public), 'the owner is undisturbed');
   assert.deepStrictEqual(listing(guestHome), before, 'the home was not touched');
   const second = await mg.call('peers');
   assert.strictEqual(second.note, undefined, 'the note comes once');
@@ -491,8 +503,8 @@ test('two persons on one machine: the second gets another port and the note', T,
   assert.match(r.note, /listening on port \d+ because \d+ is used by someone else on this machine/);
   const cb = JSON.parse(fs.readFileSync(path.join(devRoot(home, 'quinn-other'), 'config.json'), 'utf8'));
   assert.notStrictEqual(cb.port, n);
-  assert.strictEqual(await idAt(cb.port), cx.keyid(keyOf(devRoot(home, 'quinn-other')).public));
-  assert.strictEqual(await idAt(n), cx.keyid(keyOf(devRoot(home, 'pat-person')).public));
+  assert.strictEqual(await idAtSoon(cb.port), cx.keyid(keyOf(devRoot(home, 'quinn-other')).public));
+  assert.strictEqual(await idAtSoon(n), cx.keyid(keyOf(devRoot(home, 'pat-person')).public));
   assert.notStrictEqual(cx.keyid(keyOf(devRoot(home, 'quinn-other')).public), cx.keyid(keyOf(devRoot(home, 'pat-person')).public));
 });
 
