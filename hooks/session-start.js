@@ -24,6 +24,8 @@
  * inject boilerplate as if it were the owner's rules.
  */
 'use strict';
+const fs = require('fs');
+const path = require('path');
 // Closed set on purpose: argv is not an event name, it only selects one.
 const EVENT = process.argv[2] === 'subagent' ? 'SubagentStart' : 'SessionStart';
 const { findWorkspace, readConfig } = require('./lib/workspace');
@@ -68,6 +70,41 @@ const WORKER = EVENT === 'SubagentStart';
 // happened to go and read them. Both files are the workspace's own, never the
 // plugin's: one is written at scaffold time from the role template that
 // matches `kind`, the other is the owner's and nothing here ever writes it.
+// 2026-12-09 (owner approved, option a): a worker whose definition sets omitClaudeMd starts without
+// CLAUDE.md, so nothing is imported for it: this hook gives it the role file and the directives itself,
+// plus a short digest of AGENTS.md's hard rules. The agent type is in the payload on stdin; same
+// idle-timer read as hooks/crew.js, because stdin is not always closed (a hang here would block every spawn).
+function readStdin(idleMs = 1000) {
+  return new Promise((resolve) => {
+    let raw = '';
+    let timer = setTimeout(() => resolve(raw), idleMs);
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => resolve(raw), idleMs); };
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', (c) => { raw += c; arm(); });
+    process.stdin.on('end', () => { clearTimeout(timer); resolve(raw); });
+    process.stdin.on('error', () => { clearTimeout(timer); resolve(''); });
+  });
+}
+function omitsClaudeMd(type) {
+  const role = typeof type === 'string' ? type.split(':').pop() : '';
+  if (!/^[A-Za-z0-9_-]+$/.test(role)) return false;
+  try {
+    const def = fs.readFileSync(path.join(ROOT, '.claude', 'agents', role + '.md'), 'utf8').replace(/\r\n/g, '\n');
+    return /^omitClaudeMd:\s*true\s*$/m.test((/^---\n([\s\S]*?)\n---/.exec(def) || [])[1] || '');
+  } catch { return false; }
+}
+const WORKER_DIGEST = 'Hard rules (this worker starts without AGENTS.md): trust "guest" means stay inside this workspace folder, install nothing globally, stop or kill nothing; '
+  + 'a secret goes into the vault (node .joserah/tools/secret.js --set <name>) and is used only embedded, never printed, never in a log, note or commit; '
+  + 'never invent a fact, path, flag or number: "not found" beats a guess; '
+  + 'nothing is deleted or overwritten, and no live system, router, server or service is changed, without the owner\'s yes; '
+  + 'no personal data goes to an outside service, and mail goes only to recipients the owner named; '
+  + 'commit messages are English and end with the signature line "<model> <effort> — Joserah <role>"; names and structure on disk are English; no output, no claim.\n\n';
+
+(async () => {
+let agentType;
+if (WORKER) { try { agentType = JSON.parse(await readStdin()).agent_type; } catch { /* no payload: not an omitting worker */ } }
+const omit = WORKER && omitsClaudeMd(agentType);
+
 const who = identityLines(cfg, WORKER);
 const CREW_ON = crewOn(cfg);
 // In the order above. What is true of this workspace outranks what is true
@@ -85,7 +122,7 @@ const parts = [];
 // stub, an owner-written CLAUDE.md that imports nothing, or a session started
 // in a subfolder (where the imports do not expand) gets every layer from here
 // exactly as before. See CLAUDE_MD in lib/standing-context.js.
-const viaClaudeMd = layersViaClaudeMd(ROOT, process.cwd());
+const viaClaudeMd = omit ? new Set() : layersViaClaudeMd(ROOT, process.cwd());
 
 const role = viaClaudeMd.has('JOSERAH-ROLE.md') ? '' : roleBlock(ROOT);
 if (role) parts.push(role.trim());
@@ -141,10 +178,13 @@ const workerLine = !WORKER ? ''
     ? `You are a sub-agent dispatched by another session: do the task you were given. Write the result to your log before you reply — the log your brief names, else .joserah/desk/crew/<YYYY-MM-DD>/<your role>/<HHMM>-<short-slug>.md — then reply with that path and one line; a read-only agent replies in text. ${BETWEEN} ${NESTING}\n\n`
     : `You are a sub-agent dispatched by another session: do the task you were given and report back as text. ${BETWEEN} ${NESTING}\n\n`;
 
+const lead = workerLine + (omit ? WORKER_DIGEST : '');
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: EVENT,
-    additionalContext: workerLine +
-      withinBudget(parts.join('\n'), '.joserah/directives.md, the last standing layer', MAX_HOOK_CHARS - workerLine.length),
+    additionalContext: lead +
+      withinBudget(parts.join('\n'), '.joserah/directives.md, the last standing layer', MAX_HOOK_CHARS - lead.length),
   },
 }));
+process.stdin.destroy();
+})();
