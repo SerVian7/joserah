@@ -198,3 +198,23 @@ test('compact with nothing open adds nothing', (t) => {
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout, '');
 });
+
+// Phase 6e: the line that comes back keeps the newest, drops the oldest, and says so.
+test('compact re-injection keeps the newest decisions whole, drops the oldest and names the Ledger', (t) => {
+  const ws = wsFor(t);
+  hook(ws, 'subagent-start', JSON.stringify({ session_id: 'S1', agent_id: 'A1', agent_type: 'lead' }));
+  const led = path.join(ws, '.joserah', 'desk', 'crew', '2026-10-05', 'lead', 'ledger-0900.md');
+  const add = (...a) => runTool('ledger.js', ['add', led, ...a], { env: { JOSERAH_NOW: '2026-10-05T09:10:00' } });
+  add('start', 'open-a', 'Scout', '-'); add('owner', 'wait-b', 'approval', '-');
+  for (let i = 1; i <= 8; i++) add('decision', '-', `D${i} ${String(i).repeat(1) } ` + 'x'.repeat(900), '-');
+  const jobs = path.join(ws, '.joserah', 'desk', 'jobs'); fs.mkdirSync(jobs, { recursive: true });
+  fs.writeFileSync(path.join(jobs, 'row.json'), JSON.stringify({ state: 'you', title: 'Open row' }));
+  const r = hook(ws, 'session-start', JSON.stringify({ session_id: 'S1', source: 'compact' }), '2026-10-05T11:00:00');
+  const ctx = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  for (const s of ['open-a', 'wait-b', 'Open row', 'D8 ', 'D7 ', 'D6 ']) assert.ok(ctx.includes(s), s);
+  assert.ok(ctx.includes('x'.repeat(900)), 'the newest decision is whole');
+  assert.ok(!ctx.includes('D1 '), 'the oldest is dropped');
+  assert.match(ctx, /\[cut\] \d+ older decisions? .*ledger-0900\.md/);
+  assert.ok(ctx.indexOf('D8 ') < ctx.indexOf('D7 '), 'newest first');
+  assert.ok(ctx.length <= 6000, `within 6,000 characters (${ctx.length})`);
+});

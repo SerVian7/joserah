@@ -105,29 +105,34 @@ function stamp(root, input, kind, detail) {
   return null;
 }
 
-const MAX_CONTEXT = 2000;
-
+// The figure the principles block already uses; the runtime's own limit on a hook's additionalContext is higher.
+const MAX_CONTEXT = 6000;
 
 /**
  * SessionStart `compact`: what the compaction dropped comes back from the
- * files — this session's Ledger (open jobs, owner-waiting lines, last
- * decisions, Lead's agent id) and, for the main session, the Tracker's
- * open job files. A subagent compacting (its payload carries `agent_id`) gets the
- * Ledger only. Under MAX_CONTEXT characters.
+ * files, newest first: this session's Ledger (open jobs, owner-waiting lines,
+ * Lead's agent id), for the main session the Tracker's open job files, then
+ * the decisions from the newest back. At MAX_CONTEXT the oldest decisions
+ * are dropped and a `[cut]` line says how many and names the Ledger; the
+ * newest is never cut. A subagent compacting (its payload carries
+ * `agent_id`) gets the Ledger only.
  */
 function reinject(root, input) {
   if (input.source !== 'compact') return null;
   const parts = [];
+  let decisions = [];
+  let ledgerPath = null;
   const file = sessionLedger(root, id(input.session_id));
   if (file) {
     const o = L.openItems(fs.readFileSync(file, 'utf8'));
     const item = (j) => `${j.job} (${j.text}${j.path !== '-' ? `, ${j.path}` : ''})`;
     const open = o.jobs.filter((j) => j.kind === 'start').map(item);
     const owner = o.jobs.filter((j) => j.kind === 'owner').map(item);
-    parts.push(`Lead ${o.agentId || '-'} (Ledger ${rel(root, file)})`);
+    ledgerPath = rel(root, file);
+    parts.push(`Lead ${o.agentId || '-'} (Ledger ${ledgerPath})`);
     parts.push(`open: ${open.join(', ') || 'none'}`);
     parts.push(`owner: ${owner.join(', ') || 'none'}`);
-    parts.push(`decisions: ${o.decisions.map((d) => d.text).join(', ') || 'none'}`);
+    decisions = o.allDecisions.map((d) => d.text).reverse();
   }
   if (!input.agent_id) {
     const dir = path.join(root, '.joserah', 'desk', 'jobs');
@@ -137,7 +142,17 @@ function reinject(root, input) {
   }
   if (!parts.length) return null;
   let text = `[crew] After compaction — ${parts.join('; ')}`;
-  if (text.length > MAX_CONTEXT) text = text.slice(0, MAX_CONTEXT - 1) + '…';
+  if (decisions.length) {
+    const cutLine = (n) => `; [cut] ${n} older decision${n === 1 ? '' : 's'} not shown, see ${ledgerPath}`;
+    const kept = [];
+    for (const d of decisions) {
+      const next = `${text}; decisions (newest first): ${[...kept, d].join(' | ')}`;
+      if (kept.length && next.length + cutLine(decisions.length - kept.length - 1).length > MAX_CONTEXT) break;
+      kept.push(d);
+    }
+    text += `; decisions (newest first): ${kept.join(' | ')}`;
+    if (kept.length < decisions.length) text += cutLine(decisions.length - kept.length);
+  } else if (ledgerPath) text += '; decisions: none';
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } };
 }
 
