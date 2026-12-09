@@ -120,7 +120,11 @@ test('description from the template first line; plugin root resolved in the body
   assert.match(scout, /\nmodel: sonnet\n/);
   const lead = fs.readFileSync(agent(dir, 'lead'), 'utf8');
   assert.doesNotMatch(lead, /\$\{CLAUDE_PLUGIN_ROOT\}/, 'a subagent has no CLAUDE_PLUGIN_ROOT in its shell');
-  assert.ok(lead.includes(PLUGIN_ROOT.replace(/\\/g, '/') + '/tools/ledger.js'));
+  // generated files are tracked in git backups: no machine path in them; Lead gets the root from its start context
+  for (const role of ['lead', 'architect', 'builder', 'scout', 'sentry']) {
+    assert.doesNotMatch(fs.readFileSync(agent(dir, role), 'utf8'), /[A-Za-z]:[\\/]|\/Users\/|\/home\//, role + ' holds a machine path');
+  }
+  assert.ok(lead.includes('<plugin root from your start context>/tools/ledger.js'));
 });
 
 test('--check finds drift and writes nothing', (t) => {
