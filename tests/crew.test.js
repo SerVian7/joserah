@@ -268,3 +268,18 @@ test('the generated Lead carries the between-agents rule: English, fewest words,
   const lead = fs.readFileSync(agent(dir, 'lead'), 'utf8').replace(/\s+/g, ' ');
   assert.match(lead, /Between agents: English, complete, the fewest words\. Material goes into a file and the message carries its path, never the content\./);
 });
+
+test('Lead and Architect preload the orchestrate skill (Lead also feedback); the other roles preload none; an old definition is drift', (t) => {
+  const dir = ws(t);
+  runTool('crew.js', [dir]);
+  const skills = (r) => (/\nskills:\n((?:  - \S+\n)+)/.exec(fs.readFileSync(agent(dir, r), 'utf8')) || [, ''])[1].split('\n').filter(Boolean).map((l) => l.slice(4));
+  assert.deepStrictEqual(skills('lead'), ['joserah:orchestrate', 'joserah:feedback']);
+  assert.deepStrictEqual(skills('architect'), ['joserah:orchestrate']);
+  for (const r of ['builder', 'scout', 'sentry']) assert.doesNotMatch(fs.readFileSync(agent(dir, r), 'utf8'), /\nskills:/, r);
+  // an older stamped lead.md without the list is drift, and a rewrite adds it
+  const p = agent(dir, 'lead');
+  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/skills:\n(  - \S+\n)+/, ''));
+  assert.strictEqual(runTool('crew.js', [dir, '--check']).status, 1);
+  runTool('crew.js', [dir]);
+  assert.deepStrictEqual(skills('lead'), ['joserah:orchestrate', 'joserah:feedback']);
+});

@@ -443,3 +443,11 @@ test('orchestrate: the Messages bullet says English, fewest words, a path and ne
   assert.match(bullet, /never the content/);
   assert.match(bullet, /owner's own words are quoted as he said them/);
 });
+
+// A preloaded skill must stay on the session's model and be preloadable (Claude Code docs, sub-agents and skills pages).
+test('no skill frontmatter carries model, context, agent or disable-model-invocation', () => {
+  for (const name of SKILLS) {
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', name, 'SKILL.md'), 'utf8'))[1];
+    assert.doesNotMatch(fm, /^(model|context|agent|disable-model-invocation):/m, name);
+  }
+});
