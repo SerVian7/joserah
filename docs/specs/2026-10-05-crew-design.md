@@ -80,13 +80,13 @@ with defaults.
   `model:` field, so it takes whatever that field accepts (alias or full id). Checked at build (claim lines
   below): each alias resolves to the owner's choice, so the aliases stay and no full id is pinned.
   - [decision] crew default models -> Voice `sonnet` (the main session, only where the user chose none), Lead `opus`, Architect `opus`, Builder `sonnet`, Scout `sonnet`, Sentry `haiku`; one default, no levels
-    date: 2026-12-09 · by: owner · source: "aslında tek bir default olsun voice sonnet olsun abi"
+    date: 2026-12-09 · by: owner · source: owner, 2026-12-09: one default only, with Voice on Sonnet
   - [decision] Haiku -> only short, bounded jobs; no role whose context grows long runs on Haiku; Haiku is not Voice and not Lead; a generated Haiku role carries `autoCompactWindow: 100000`
-    date: 2026-12-09 · by: owner · source: "haiku 100k tokeni aşınca daha pahalıya gelir"
+    date: 2026-12-09 · by: owner · source: owner, 2026-12-09: Haiku costs more once its context passes 100k tokens
   - [decision] screen and KVM driving -> a short bounded job for Sentry; the agent that opened it verifies its report
-    date: 2026-12-09 · by: owner · source: "KVM kontrolü gibi işler de rol oynayabilir yani."
+    date: 2026-12-09 · by: owner · source: owner, 2026-12-09: screen and KVM jobs can be a role too
   - [decision] Fable -> never in the shipped default; never picked by detection; started only where the user's own `crew` config line names it
-    date: 2026-12-09 · by: owner · source: "bak bu riskli", "krediden kullandı"
+    date: 2026-12-09 · by: owner · source: owner, 2026-12-09: Fable is risky, it bills paid usage credits
   - [measurement] Agent `model: opus` -> `claude-opus-5-5` (Opus 5.5)
     condition: Claude Code 2.1.289 · Agent tool `model` alias, id read by the agent from its own system prompt ·
     Windows 11 · date: 2026-10-05 · by: Builder
