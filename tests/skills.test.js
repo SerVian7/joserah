@@ -426,6 +426,8 @@ test('orchestrate: the Crew table says Voice\'s default, Builder\'s tier, Sentry
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
   const row = (name) => text.split('\n').find((l) => l.startsWith(`| **${name}`));
   assert.match(row('Voice'), /`sonnet` where the user chose no model/);
+  assert.doesNotMatch(row('Voice'), /answers a one-lookup question itself/);
+  assert.match(row('Voice'), /one-lookup question goes through one cheap reader agent.*relays its line; runs no search, file read or command itself/);
   assert.match(row('Builder'), /\| medium \|$/);
   assert.match(row('Sentry'), /screen/i);
   assert.match(row('Sentry'), /KVM/);
