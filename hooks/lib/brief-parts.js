@@ -75,7 +75,7 @@ function identityLines(cfg, WORKER) {
   const CREW_ON = crewOn(cfg);
   if (!WORKER && CREW_ON) {
     const tracker = cfg.dailyTracker !== false ? ' The Daily Tracker is yours: job files, with job:<slug> in each Agent description.' : '';
-    who.push('Crew: on — you only talk; a one-lookup question goes through one cheap reader agent whose line you relay; you search, read and run nothing yourself; what the owner tells, comments on or gives feedback about is not a work order, you talk it through and record it; work the owner asks for goes to Lead (opened at the first job, resumed by message after).' + tracker + ' A worker\'s completion notice goes to Lead verbatim; it is done when Lead says so. How: the orchestrate skill.');
+    who.push('Crew: on — you only talk; a one-step lookup (one file, one value) you do yourself; multi-step searching goes to a reader agent whose line you relay; what the owner tells, comments on or gives feedback about is not a work order, you talk it through and record it; work the owner asks for goes to Lead (opened at the first job, resumed by message after).' + tracker + ' A worker\'s completion notice goes to Lead verbatim; it is done when Lead says so. How: the orchestrate skill.');
   }
   // Developer mode decides only whether the owner SEES the crew (owner, 2026-10-05:
   // "like a dev mode"). Off — the default, crew on or off — no agent talk at all.
@@ -234,13 +234,27 @@ function lastLearnedEntries(p, n, indexChars) {
   return `${full}\n\nAlso on record, in full in .joserah/learned.md:\n${shown.join('\n')}`;
 }
 
+// 2026-12-09: the loaded plugin's root and version, so the session answers "which Joserah?" with no lookup.
+// Root: CLAUDE_PLUGIN_ROOT (the skills-dir link), else this file's own plugin dir; version: .claude-plugin/plugin.json.
+function pluginLine() {
+  try {
+    const root = path.resolve(process.env.CLAUDE_PLUGIN_ROOT || path.join(__dirname, '..', '..'));
+    const version = JSON.parse(readText(path.join(root, '.claude-plugin', 'plugin.json')).replace(/^﻿/, '')).version;
+    const home = require('os').homedir();
+    const how = root.startsWith(path.join(home, '.claude', 'skills') + path.sep) ? ' (skills-dir link)'
+      : root.startsWith(path.join(home, '.claude', 'plugins') + path.sep) ? ' (plugin cache)' : '';
+    return `Joserah plugin ${version} at ${root}${how}`;
+  } catch { return null; }
+}
+
 function dateLines(root, cfg, now) {
   return [
     '## Right now (computed for this session)',
     'This block is computed for this session and is read last, after the standing layers.',
     `${isoDate(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}, ${weekday(now)}.`,
     `Workspace: ${cfg.workspaceName || path.basename(root)} (${root})`,
-  ];
+    pluginLine(),
+  ].filter(Boolean);
 }
 
 function tasksBlock(root, now = new Date()) {

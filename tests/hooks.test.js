@@ -1147,28 +1147,34 @@ test('a subagent\'s tool calls are neither counted nor nudged, and outside a wor
   assert.strictEqual(garbage.status, 0);
 });
 
-// 2026-12-09 (owner): Voice looks nothing up itself; a lookup tool on the main thread gets one reader nudge per owner message.
-test('a lookup tool on the main thread adds the reader line once per owner message; never a block', (t) => {
+// 2026-12-09 (owner): a one-step lookup (one file, one version, one value) is Voice's own; the reader nudge
+// starts at the second lookup tool call after the owner's message, once per owner message.
+test('a single lookup on the main thread gets no reader line; the second does, once; never a block', (t) => {
   const ws = hookWs(t);
   const s = session();
-  const first = toolCall(ws, s, { tool_name: 'Read' });
-  assert.match(first.additionalContext, /Voice looks nothing up itself: hand this to a reader agent and relay its line./);
-  assert.ok(!('permissionDecision' in first));
-  assert.strictEqual(toolCall(ws, s, { tool_name: 'Grep' }), null, 'once per owner message');
-  assert.match(toolCall(ws, s, { tool_name: 'Bash' }).additionalContext, /^3 tool calls/);
+  assert.strictEqual(toolCall(ws, s, { tool_name: 'Read' }), null, 'one read is a one-step lookup');
+  const second = toolCall(ws, s, { tool_name: 'Grep' });
+  assert.match(second.additionalContext, /More than one lookup in a row: hand the rest of this search to a reader agent and relay its line\./);
+  assert.ok(!('permissionDecision' in second));
+  const third = toolCall(ws, s, { tool_name: 'Bash' });
+  assert.match(third.additionalContext, /^3 tool calls/);
+  assert.doesNotMatch(third.additionalContext, /reader agent/, 'once per owner message');
   runHook('user-prompt-submit.js', ws, JSON.stringify({ prompt: 'again', session_id: s }));
-  assert.match(toolCall(ws, s, { tool_name: 'Glob' }).additionalContext, /reader agent/, 'the next owner message starts again');
+  assert.strictEqual(toolCall(ws, s, { tool_name: 'Glob' }), null, 'the next owner message starts again');
+  assert.match(toolCall(ws, s, { tool_name: 'Glob' }).additionalContext, /reader agent/);
 });
 
 test('the reader line is not added for Agent or Write, inside a subagent, or with the crew off', (t) => {
   const ws = hookWs(t);
   assert.strictEqual(toolCall(ws, session(), { tool_name: 'Agent' }), null);
   assert.strictEqual(toolCall(ws, session(), { tool_name: 'Write' }), null);
-  assert.strictEqual(toolCall(ws, session(), { tool_name: 'Read', agent_id: 'a1' }), null);
+  const sub = session();
+  for (let i = 0; i < 2; i++) assert.strictEqual(toolCall(ws, sub, { tool_name: 'Read', agent_id: 'a1' }), null);
   const p = path.join(ws, '.joserah', 'config.json');
   const cfg = JSON.parse(fs.readFileSync(p, 'utf8')); cfg.crew = false;
   fs.writeFileSync(p, JSON.stringify(cfg));
-  assert.strictEqual(toolCall(ws, session(), { tool_name: 'Read' }), null);
+  const off = session();
+  for (let i = 0; i < 2; i++) assert.strictEqual(toolCall(ws, off, { tool_name: 'Read' }), null);
 });
 
 test('the tool counter is registered for every tool', () => {
@@ -1340,7 +1346,7 @@ test('crew absent: the Voice line, as for true (owner, 2026-11-23)', (t) => {
   assert.ok(!('crew' in JSON.parse(fs.readFileSync(path.join(dir, '.joserah', 'config.json'), 'utf8'))));
   const ctx = JSON.parse(runHook('session-start.js', dir).stdout).hookSpecificOutput.additionalContext;
   assert.match(ctx, /Crew: on — you only talk/);
-  assert.match(ctx, /a one-lookup question goes through one cheap reader agent whose line you relay; you search, read and run nothing yourself/);
+  assert.match(ctx, /a one-step lookup \(one file, one value\) you do yourself; multi-step searching goes to a reader agent whose line you relay/);
 });
 test('crew off (false, disabled): no Voice line, the worker line as before, the developer-mode off line stays', (t) => {
   const dir = path.join(tmpdir(t), 'ws');
@@ -1365,4 +1371,14 @@ test('a worker gets neither the Voice nor the developer-mode line', (t) => {
   runTool('scaffold.js', ['--target', dir, '--workspace', 'w', '--owner', 'A B']);
   const worker = JSON.parse(runHook('session-start.js', dir, '', null, ['subagent']).stdout).hookSpecificOutput.additionalContext;
   assert.doesNotMatch(worker, /only talk|Developer mode/i);
+});
+
+test('session-brief names the loaded plugin: version from plugin.json and its root', (t) => {
+  const version = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version;
+  const r = runHook('session-brief.js', hookWs(t));
+  assert.strictEqual(r.status, 0, r.stderr);
+  const ctx = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  const line = ctx.split('\n').find((l) => l.startsWith('Joserah plugin '));
+  assert.ok(line, 'one plugin line');
+  assert.ok(line.startsWith(`Joserah plugin ${version} at ${path.resolve(PLUGIN_ROOT)}`), line);
 });

@@ -426,8 +426,7 @@ test('orchestrate: the Crew table says Voice\'s default, Builder\'s tier, Sentry
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
   const row = (name) => text.split('\n').find((l) => l.startsWith(`| **${name}`));
   assert.match(row('Voice'), /`sonnet` where the user chose no model/);
-  assert.doesNotMatch(row('Voice'), /answers a one-lookup question itself/);
-  assert.match(row('Voice'), /one-lookup question goes through one cheap reader agent.*relays its line; runs no search, file read or command itself/);
+  assert.match(row('Voice'), /a one-step lookup \(one file, one version, one value\) it does inline.*multi-step searching or reading goes to one cheap reader agent.*relays its line/);
   assert.match(row('Builder'), /\| medium \|$/);
   assert.match(row('Sentry'), /screen/i);
   assert.match(row('Sentry'), /KVM/);
@@ -466,4 +465,14 @@ test('skills/handoff exists, starts "Use when" and names no one', () => {
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'handoff', 'SKILL.md'), 'utf8');
   assert.match(text, /^description: Use when /m);
   assert.doesNotMatch(text, /Serkan|Selvi|Doruca|Vektura|Akkaya|\b\d{1,2} (Oct|Nov|Dec)\b|2026/);
+});
+
+// 2026-12-09 (owner): a brief is exactly right: real paths and facts the briefer has read, never a guessed location.
+test('briefs name only paths and facts the briefer has read; an unknown location is said so', () => {
+  const read = (...p) => fs.readFileSync(path.join(PLUGIN_ROOT, ...p), 'utf8').replace(/\s+/g, ' ');
+  const skill = read('skills', 'orchestrate', 'SKILL.md');
+  const lead = read('templates', 'crew', 'lead.md');
+  const rule = /names only paths and facts [^,]*read, never a guessed location.*location is unknown.*find it/;
+  assert.match(skill.split('## Briefing')[1].split('The template a brief')[0], rule);
+  assert.match(lead, rule);
 });
