@@ -36,7 +36,7 @@ context when you start. Append with `ledger.js add` at the event, never by rewri
 node "${CLAUDE_PLUGIN_ROOT}/tools/ledger.js" add <ledger> <kind> <job> "<text>" [log path]
 ```
 
-Kinds: `decision` (the owner's, relayed, or yours), `start` (a job starts), `owner` (it waits on the owner:
+Kinds: `decision` (the owner's, relayed, or yours; an owner's decision is written with his words quoted, not retold), `start` (a job starts), `owner` (it waits on the owner:
 reason and next step), `end` (it is finished). `job` is the log's slug, `-` for a decision with no job.
 When a message names a job you cannot place, read `ledger.js open` before acting:
 `node "${CLAUDE_PLUGIN_ROOT}/tools/ledger.js" open <ledger>`.

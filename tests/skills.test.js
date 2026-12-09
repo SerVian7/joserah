@@ -451,3 +451,17 @@ test('no skill frontmatter carries model, context, agent or disable-model-invoca
     assert.doesNotMatch(fm, /^(model|context|agent|disable-model-invocation):/m, name);
   }
 });
+
+// Phase 6e: sweep makes principles.md; handoff is a general skill.
+test('sweep distils learned.md into principles.md with its four parts', () => {
+  const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'sweep', 'SKILL.md'), 'utf8');
+  assert.match(text, /\.joserah\/principles\.md/);
+  for (const part of [/one rule/i, /one line of why/i, /his words with the date|owner's words with the date/i, /which learned entries/i]) assert.match(text, part);
+  assert.match(text, /learned\.md[^.]*archive/);
+});
+
+test('skills/handoff exists, starts "Use when" and names no one', () => {
+  const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'handoff', 'SKILL.md'), 'utf8');
+  assert.match(text, /^description: Use when /m);
+  assert.doesNotMatch(text, /Serkan|Selvi|Doruca|Vektura|Akkaya|\b\d{1,2} (Oct|Nov|Dec)\b|2026/);
+});
