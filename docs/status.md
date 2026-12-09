@@ -51,19 +51,19 @@ Six runs, same model and prompts, crew off vs on; details and caveats: [measurem
 - [decision] crew default models -> Voice `sonnet` (main session, only where the user chose none), Lead `opus`, Architect `opus`, Builder `sonnet`, Scout `sonnet`, Sentry `haiku`; one default, no levels
   date: 2026-12-09
   by: owner
-  source: "aslında tek bir default olsun voice sonnet olsun abi"; CHANGELOG.md Unreleased
+  source: owner, 2026-12-09: one default only, with Voice on Sonnet; CHANGELOG.md Unreleased
 - [decision] Haiku -> only short, bounded jobs (Sentry, including screen and KVM driving); a Haiku role carries `autoCompactWindow: 100000`
   date: 2026-12-09
   by: owner
-  source: "haiku 100k tokeni aşınca daha pahalıya gelir"; CHANGELOG.md Unreleased
+  source: owner, 2026-12-09: Haiku costs more once its context passes 100k tokens; CHANGELOG.md Unreleased
 - [decision] Fable -> never in the shipped default and never picked by detection; only a user's own `crew` config line starts it
   date: 2026-12-09
   by: owner
-  source: "bak bu riskli", "krediden kullandı"; CHANGELOG.md Unreleased
+  source: owner, 2026-12-09: Fable is risky, it bills paid usage credits; CHANGELOG.md Unreleased
 - [decision] agents hand work over by file path and talk to each other in English, complete, in the fewest words
   date: 2026-12-09
   by: owner
-  source: "ajanlar kendi aralarında ingilizce eksiksiz ve az kelimeyle konuşacaklar"; CHANGELOG.md Unreleased
+  source: owner, 2026-12-09: agents talk to each other in English, complete, in few words; CHANGELOG.md Unreleased
 - [decision] work events (`_work/<job>.jsonl`) stay on app-core, off main -> only the app reads them
   date: 2026-12-09
   by: owner
@@ -71,7 +71,7 @@ Six runs, same model and prompts, crew off vs on; details and caveats: [measurem
 - [decision] the Tracker link is not requested at the end of every reply; the long-reply Stop hook and the `replyLink` key are removed; the crew is on unless `"crew": false`
   date: 2026-12-09
   by: owner
-  source: owner said yes, 2026-12-09 ("otomatik açılsın isterse kapatır"); CHANGELOG.md Unreleased
+  source: owner, 2026-12-09: crew on automatically, switchable off; CHANGELOG.md Unreleased
 
 - [decision] The sweep's scope is a list by content, not a date: `tools/sweep-scope.js` against `.joserah/desk/sweep-ledger.json`; the first run is seeded from the last sweep's own commit -> in force from 0.25.0
   date: 2026-11-26
