@@ -3,6 +3,14 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.27.0
+
+0.27.0 — 2026-12-09.
+
+- **The start brief names the loaded Joserah.** One line gives the plugin's version (from `plugin.json`) and the path it was loaded from, so the main session can say which Joserah is running without looking anything up.
+- **The main session answers one-step lookups itself.** One file, one version, one value is read in place; only multi-step searching or reading goes to a reader agent. The reminder to hand a search to a reader now fires from the second read or search after your message, not the first. This replaces the 0.26.0 line that sent every lookup to a reader.
+- **Briefs carry only verified paths and facts.** A brief names paths and facts the briefer has read, never a guessed location; where a location is unknown, the brief says so and asks the worker to find it.
+
 ## 0.26.0
 
 0.26.0 — the crew is on by default, on cheaper models, and the main session stops doing the work itself. Owner, 2026-12-09.
