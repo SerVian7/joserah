@@ -88,7 +88,7 @@ fixed crew does the work, each role on the model and effort its generated defini
 
 | Role | Does | Default tier |
 |---|---|---|
-| **Voice** (the main session) | Talks to the owner and only talks: answers a one-lookup question itself, talks through and records what the owner tells, comments on or gives feedback about (that is not a work order: work goes to Lead or any agent only when the owner asks for work to be done), keeps the Daily Tracker (its job files), relays to and from Lead. Never prepares a page, researches, plans or edits another file. | `sonnet` where the user chose no model (the plugin's session default); else the user's own |
+| **Voice** (the main session) | Talks to the owner and only talks: a one-lookup question goes through one cheap reader agent (the runtime's read-only Explore agent where it has one, else Sentry) and Voice relays its line; runs no search, file read or command itself, talks through and records what the owner tells, comments on or gives feedback about (that is not a work order: work goes to Lead or any agent only when the owner asks for work to be done), keeps the Daily Tracker (its job files), relays to and from Lead. Never prepares a page, researches, plans or edits another file. | `sonnet` where the user chose no model (the plugin's session default); else the user's own |
 | **Lead** | Manager and brain, one per conversation: turns the request into jobs, briefs the workers, checks every result, keeps the Ledger, writes the journal line and Distill. Never addresses the owner. | medium |
 | **Architect** | Plans and designs when Lead opens it (see Planning below); plans, decides and stops. | heavy; extreme with the owner told first |
 | **Builder** | Code: test first, the change, the commit. | medium |
