@@ -51,19 +51,19 @@ Six runs, same model and prompts, crew off vs on; details and caveats: [measurem
 - [decision] crew default models -> Voice `sonnet` (main session, only where the user chose none), Lead `opus`, Architect `opus`, Builder `sonnet`, Scout `sonnet`, Sentry `haiku`; one default, no levels
   date: 2026-12-09
   by: owner
-  source: CHANGELOG.md Unreleased
+  source: owner, 2026-12-09; CHANGELOG.md Unreleased
 - [decision] Haiku -> only short, bounded jobs (Sentry, including screen and KVM driving); a Haiku role carries `autoCompactWindow: 100000`
   date: 2026-12-09
   by: owner
-  source: CHANGELOG.md Unreleased
+  source: owner, 2026-12-09; CHANGELOG.md Unreleased
 - [decision] Fable -> never in the shipped default and never picked by detection; only a user's own `crew` config line starts it
   date: 2026-12-09
   by: owner
-  source: CHANGELOG.md Unreleased
+  source: owner, 2026-12-09; CHANGELOG.md Unreleased
 - [decision] agents hand work over by file path and talk to each other in English, complete, in the fewest words
   date: 2026-12-09
   by: owner
-  source: CHANGELOG.md Unreleased
+  source: owner, 2026-12-09; CHANGELOG.md Unreleased
 - [decision] work events (`_work/<job>.jsonl`) stay on app-core, off main -> only the app reads them
   date: 2026-12-09
   by: owner
