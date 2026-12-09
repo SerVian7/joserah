@@ -5,9 +5,9 @@ type: status
 
 # Joserah — status
 
-Last change: c25835b · 2026-12-09 04:57 +0300 · docs: 0.28 note on screen-control jobs (speed and accuracy rules, crew on and off)
+Last change: 48007ff · 2026-12-09 13:11 +0300 · release 0.28.0: crew files hold no machine path, screen work to Sentry, worker rules, connect lock hardening
 
-- Released: 0.24.0 on main, 993 tests (`node --test tests/*.test.js`): 990 pass, 3 doctor tests fail in any checkout not linked from ~/.claude/skills (same on 0.23.0), prompt v31.
+- Released: 0.28.0 on main, 1062 tests (`node --test tests/*.test.js`): all pass (two timing tests made wait-tolerant); prove-it on the devices is recorded in the release log, not here. Earlier: 0.24.0, 993 tests.
 - Ready, not merged: 0.25.0 on branch `feat/swe-records` (from main 0.24.0), 1020 tests: 1017 pass, the same 3 doctor tests fail (also on 1f9d808, main). The sweep reads a content ledger (`tools/sweep-scope.js`) and makes records ([CHANGELOG.md](../CHANGELOG.md)).
 - Installed: this machine via the skills-dir junction; ctrl and Yusuf are updated by the owner (pull, `/joserah:update`, `/reload-plugins`).
 - What changed, per release: [CHANGELOG.md](../CHANGELOG.md).
