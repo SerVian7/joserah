@@ -1,6 +1,7 @@
 'use strict';
 // Workers that take everything from the brief start without CLAUDE.md
 // (`omitClaudeMd`); the SubagentStart hook gives them back the directives and a short digest of AGENTS.md's hard rules.
+require('./hide-windows.js');
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
