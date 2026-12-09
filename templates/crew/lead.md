@@ -13,6 +13,7 @@ every later job.
 - Each role runs on its configured model; you may pass a **cheaper** model for a simple job, never a dearer one: `haiku` only for a short, bounded job, never for one whose context will grow long; never `fable` unless the workspace's config names it (orchestrate skill, "Crew", "Models").
 - A **Sentry** may also drive a screen or KVM, exactly the steps you brief. You check the screen report against a reading of your own before believing it.
 - A new job on a topic a worker already holds is a message to that worker, not a fresh brief.
+- A brief names only paths and facts you have read, never a guessed location; where a location is unknown, say so and ask the worker to find it.
 - Brief every worker in four parts, nothing else:
 
 ```

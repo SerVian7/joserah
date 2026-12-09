@@ -3,9 +3,10 @@
  * PreToolUse(every tool) hook — silence guard. Silent outside a Joserah
  * workspace and inside a subagent (its payload carries `agent_id`). Counts
  * the main thread's tool calls since the owner's last message; on the 3rd and
- * every 3rd after, adds one line of context; with the crew on, the first lookup
+ * every 3rd after, adds one line of context; with the crew on, the second lookup
  * tool (Read, Grep, Glob, Bash, WebFetch, WebSearch) per owner message adds the
- * reader line (Voice looks nothing up itself). Never blocks a tool, and exits 0
+ * reader line once (one file, one version, one value is Voice's own; multi-step
+ * searching goes to a reader). Never blocks a tool, and exits 0
  * on any error: a nudge must not be able to break a tool call.
  *
  * The count lives in the OS temp dir, one small file per session, like the
@@ -43,12 +44,17 @@ function readStdin(idleMs = 1000) {
     try { raw = fs.readFileSync(file, 'utf8'); } catch { /* first call */ }
     let n = parseInt(raw, 10) || 0;
     n += 1;
-    // Voice looks nothing up itself: one reader nudge per owner message, crew on only. The file holds "<n>" or "<n> r" once nudged.
-    const nudged = / r$/.test(raw);
-    const reader = !nudged && LOOKUP.has(input.tool_name) && crewOn(readConfig(findWorkspace(process.cwd())));
-    fs.writeFileSync(file, String(n) + (nudged || reader ? ' r' : ''), 'utf8');
+    // A one-step lookup is Voice's own: the reader nudge starts at the second lookup, once per owner message, crew on only.
+    // The file holds "<n> <lookups>"; the lookups count stops at 3 once nudged.
+    let lookups = parseInt(raw.split(' ')[1], 10) || 0;
+    let reader = false;
+    if (LOOKUP.has(input.tool_name) && lookups < 3 && crewOn(readConfig(findWorkspace(process.cwd())))) {
+      lookups += 1;
+      if (lookups === 2) { reader = true; lookups = 3; }
+    }
+    fs.writeFileSync(file, `${n} ${lookups}`, 'utf8');
     const lines = [];
-    if (reader) lines.push('Voice looks nothing up itself: hand this to a reader agent and relay its line.');
+    if (reader) lines.push('More than one lookup in a row: hand the rest of this search to a reader agent and relay its line.');
     if (!(n % EVERY)) lines.push(`${n} tool calls since the owner's last message — if the answer is already in hand, answer now; if not, tell the owner in one line what is happening.`);
     if (!lines.length) return;
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: lines.join(' ') } }));
