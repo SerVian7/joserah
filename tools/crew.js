@@ -55,13 +55,16 @@ function template(role) {
 // Skills whose full text is injected at a role's start (Claude Code: the `skills` frontmatter list; the plugin-namespaced form was seen injected live, 2026-12-09). Builder, Scout and Sentry preload none.
 const PRELOAD = { lead: ['joserah:orchestrate', 'joserah:feedback'], architect: ['joserah:orchestrate'] };
 
+// Workers that take everything from the brief start without CLAUDE.md (omitClaudeMd, Claude Code 2.1.271+); hooks/session-start.js gives them the directives and a digest of the hard rules back.
+const OMIT_CLAUDE_MD = new Set(['builder', 'scout', 'sentry']);
+
 /** The exact text a role's definition should have. */
 function definition(role, { model, effort }) {
   const { description, body } = template(role);
   // Haiku only for short bounded jobs: a Haiku role is compacted at the 100k window, past which its price per token rises.
   const cap = /haiku/i.test(model) ? 'autoCompactWindow: 100000\n' : '';
   const skills = PRELOAD[role] ? `skills:\n${PRELOAD[role].map((s) => `  - ${s}\n`).join('')}` : '';
-  return `---\nname: ${role}\ndescription: ${description}\nmodel: ${model}\neffort: ${effort}\n${skills}${cap}---\n${STAMP}\n\n${body}`;
+  return `---\nname: ${role}\ndescription: ${description}\nmodel: ${model}\neffort: ${effort}\n${OMIT_CLAUDE_MD.has(role) ? 'omitClaudeMd: true\n' : ''}${skills}${cap}---\n${STAMP}\n\n${body}`;
 }
 
 const isOwners = (file) => fs.existsSync(file) && !fs.readFileSync(file, 'utf8').includes(STAMP);
