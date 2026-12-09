@@ -283,3 +283,7 @@ test('Lead and Architect preload the orchestrate skill (Lead also feedback); the
   runTool('crew.js', [dir]);
   assert.deepStrictEqual(skills('lead'), ['joserah:orchestrate', 'joserah:feedback']);
 });
+
+test('lead.md says an owner decision is written with his words quoted', () => {
+  assert.match(fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'crew', 'lead.md'), 'utf8'), /his words quoted, not retold/);
+});

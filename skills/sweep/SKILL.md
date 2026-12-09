@@ -219,6 +219,11 @@ node -e "const f=require('fs'),p=process.argv[1],{stampKey}=require(process.argv
 Stamp, ledger and date, **only after** the checks are clean. A stamp on a half-finished sweep silently narrows the
 next one to a window that never covered the damage.
 
+**Principles.** When `learned.md` has outgrown what the briefing shows, offer to distil it into
+`.joserah/principles.md` (injected at session start when it exists): per principle one rule in a
+sentence, one line of why, the owner's words with the date, and which learned entries it covers.
+Newer owner word wins. `learned.md` stays the archive; nothing in it is deleted.
+
 **Tool proposals.** From the R&D records and journal merged in this sweep, list tool proposals in
 `.joserah/desk/tools-proposed.md` — one line each: system, what it would do, which records back it.
 **Record first, script later**: a proposal becomes a script only on the owner's yes.

@@ -78,7 +78,7 @@ function openItems(text) {
   }
   const jobs = [...last.values()].filter((l) => OPEN_KINDS.includes(l.kind))
     .map(({ job, kind, text: t, path: p, time }) => ({ job, kind, text: t, path: p, time }));
-  return { jobs, decisions: decisions.slice(-LAST_DECISIONS), agentId, sessionId };
+  return { jobs, decisions: decisions.slice(-LAST_DECISIONS), allDecisions: decisions, agentId, sessionId };
 }
 
 /**

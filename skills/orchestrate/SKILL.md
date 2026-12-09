@@ -127,7 +127,7 @@ Lead's record of the conversation, `.joserah/desk/crew/YYYY-MM-DD/lead/ledger-HH
 event** through `tools/ledger.js add`, never by rewriting the file: one line when a decision is taken, a job
 starts, ends, or comes to wait on the owner (`HH:MM · <kind> · <job> · <text> · <log path or ->`). The hooks
 create it when Lead opens, stamp it at compaction and session end, and bring its open items back after a
-compaction. It is kept when the conversation ends: a fresh Lead continues from it.
+compaction, newest decisions first. An owner's decision is written with his words quoted, not retold. It is kept when the conversation ends: a fresh Lead continues from it.
 
 ## Briefing
 
