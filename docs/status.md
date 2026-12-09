@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: 967a92b · 2026-12-09 · release 0.26.0: plugin improvements ported to main, default models, token economy, workers without CLAUDE.md, server copy removed, README rewritten
+Last change: c25835b · 2026-12-09 04:57 +0300 · docs: 0.28 note on screen-control jobs (speed and accuracy rules, crew on and off)
 
 - Released: 0.24.0 on main, 993 tests (`node --test tests/*.test.js`): 990 pass, 3 doctor tests fail in any checkout not linked from ~/.claude/skills (same on 0.23.0), prompt v31.
 - Ready, not merged: 0.25.0 on branch `feat/swe-records` (from main 0.24.0), 1020 tests: 1017 pass, the same 3 doctor tests fail (also on 1f9d808, main). The sweep reads a content ledger (`tools/sweep-scope.js`) and makes records ([CHANGELOG.md](../CHANGELOG.md)).
