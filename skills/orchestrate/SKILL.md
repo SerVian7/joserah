@@ -100,8 +100,8 @@ fixed crew does the work, each role on the model and effort its generated defini
 - **Planning.** Lead opens the Architect whenever a plan is needed or must change (not for a change whose shape is already clear); the Architect plans and stops, it does not follow the work. Lead runs the phases with its workers, on the cheapest tier that fits, checks every result, and goes back to the Architect only when something would change the plan. No other layer sits between Voice, Lead and the workers. This is the one place the rule is written; every other file points here.
 - **Lead's lifetime.** Opened at the first job of a conversation, never for talk alone; resumed by message
   for every later job; one at a time. Near ~300k of context Lead brings its Ledger fully up to date and says
-  so; Voice opens a fresh Lead whose brief is the Ledger's path. A finished worker is resumed for the next job
-  on its topic rather than briefed fresh.
+  so; Voice opens a fresh Lead whose brief is the Ledger's path. A finished worker is never messaged (a message
+  resumes it outside Lead's record): the next job on its topic is a fresh brief.
 - **Models.** Defaults, set once for the whole crew: lead `opus`, architect `opus`, builder `sonnet`, scout `sonnet`, sentry `haiku`; the main session `sonnet` where the user chose none. Lead may pass a cheaper model for a simple job, never a dearer one than the role's. `haiku` only for a short, bounded job (a check, a poll, a screen step), never for a job whose context will grow long. `fable` only where the workspace's config names it (`"crew": { "architect": { "model": "fable" } }`): it can bill the user's paid credits, so it is never part of a default and Lead never passes `fable` on its own.
 - **Messages are one line plus a file path**; the work lives in files. Between agents: English, complete, the fewest words. Material goes into a file and the message carries its path, never the content. The owner's own words are quoted as he said them. Worker → Lead and Lead → Voice:
   `done · <result> · <report path or link>`; Lead's start line `started: <role> <job> · agent <id> · <model> <effort> · <log path>`;
