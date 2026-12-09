@@ -5,7 +5,7 @@
     "name": "Serkan Adem Atay"
   },
   "metadata": {
-    "description": "Joserah — a personal knowledge base that lives in your editor.",
+    "description": "Joserah — a personal markdown memory for any AI client.",
     "version": "0.26.0",
     "repository": "https://github.com/SerVian7/joserah"
   },
@@ -14,7 +14,7 @@
       "name": "joserah",
       "source": "./",
       "version": "0.26.0",
-      "description": "Scaffold, populate and maintain a personal markdown knowledge base.",
+      "description": "A personal markdown memory whose AGENTS.md workspace works with any AI client, with extra skills, hooks and crew in Claude Code.",
       "license": "MIT"
     }
   ]

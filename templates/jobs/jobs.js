@@ -146,7 +146,7 @@
         document.getElementById('today').textContent = dmy(today());
         document.getElementById('nav-now').toggleAttribute('aria-current', !archive);
         document.getElementById('nav-arch').toggleAttribute('aria-current', archive);
-      } catch (e) { console.error(e); /* server not reachable: keep what is shown */ }
+      } catch (e) { console.error(e); /* a poll failed: keep what is shown */ }
     }
     window.addEventListener('hashchange', () => { last = ''; poll(); });
     poll(); setInterval(poll, 3000);

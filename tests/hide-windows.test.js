@@ -36,9 +36,9 @@ test('the wrapper adds windowsHide: true unless the caller chose', () => {
   assert.deepStrictEqual(hidden(['echo', cb]), ['echo', { windowsHide: true }, cb]);
 });
 
-// Every test file that can start a process takes the patch first (root and server suites).
+// Every test file that can start a process takes the patch first.
 test('every test file that uses child_process requires hide-windows first', () => {
-  const roots = [[__dirname, /\.(js|cjs|mjs)$/], [path.join(__dirname, '..', 'server', 'test'), /\.(ts|mjs)$/]];
+  const roots = [[__dirname, /\.(js|cjs|mjs)$/]];
   const bad = [];
   const walk = (d, re) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {

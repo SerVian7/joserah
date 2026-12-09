@@ -307,21 +307,6 @@ function sweepLine(root, cfg, now) {
     : `[sweep] Time for a sweep: ${plural(s.days, 'day')}, ${plural(s.journalDays, 'day')} of notes piled up — I can start it if you like.`;
 }
 
-// 0.19.0: answers the owner left on a page served by the Joserah server. Counts and pointers only —
-// the session reads the answers through tools/answers.js when it acts on them (spec §2, §7).
-function answersLine(root, cfg) {
-  let pages;
-  try { pages = require('../tools/lib/answers').newCounts(root, 2); } catch (e) { return null; }
-  if (!pages.length) return null;
-  const n = pages.reduce((s, p) => s + p.count, 0);
-  const tool = path.join(__dirname, '..', 'tools', 'answers.js');
-  const where = pages.map((p) => `${p.page} (${p.count})`).join(', ');
-  const first = pages[0].dir;
-  return isTurkish(cfg.dialogueLanguage)
-    ? `[answers] Sayfalarda ${n} yeni cevap var: ${where}. Oku: node "${tool}" list "${first}" --new; cevapla: node "${tool}" reply "${first}" <id> --note "…"; sonra mark <id> read.`
-    : `[answers] ${n} new answer${n === 1 ? '' : 's'} on the pages: ${where}. Read: node "${tool}" list "${first}" --new; reply: node "${tool}" reply "${first}" <id> --note "…"; then mark <id> read.`;
-}
-
 const now = new Date();
 const today = isoDate(now);
 const cfg = readConfig(ROOT) || {};
@@ -329,7 +314,6 @@ const cfg = readConfig(ROOT) || {};
 // hook itself creates never counts as "changed since last backup".
 const staleness = backupStalenessLine(ROOT, cfg, now);
 const sweep = sweepLine(ROOT, cfg, now);
-const answers = answersLine(ROOT, cfg);
 const dailyPath = ensureDailyStub(today);
 
 // This is layer 6 — what happens to be true of this moment and of no other. It
@@ -348,7 +332,6 @@ if (journal) parts.push(journal);
 // the lines that exist to be acted on; the learnings are always on file.
 if (staleness) parts.push('\n' + staleness);
 if (sweep) parts.push('\n' + sweep);
-if (answers) parts.push('\n' + answers);
 
 for (const line of updateLines(cfg, now)) parts.push('\n' + line);
 
