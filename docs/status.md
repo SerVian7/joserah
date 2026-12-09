@@ -82,10 +82,11 @@ Six runs, same model and prompts, crew off vs on; details and caveats: [measurem
   by: owner
   source: "Hayvan falan gibi ayırma, sweep gerekli her şeyi bir varlık entitiy olarak ayırabilir"; CHANGELOG.md 0.25.0
 
-- [decision] Joserah local server -> thin Hono/TypeScript server inside the plugin, beside the terminal plugin, driving the user's own Claude Code; Docker self-contained (no host folders) or native; access local/tailnet/internet by setting; OpenRouter later
+- ~~[decision] Joserah local server -> thin Hono/TypeScript server inside the plugin, beside the terminal plugin, driving the user's own Claude Code; Docker self-contained (no host folders) or native; access local/tailnet/internet by setting; OpenRouter later~~
   date: 2026-10-05
   by: Serkan
   source: chat 2026-10-05; docs/specs/2026-10-05-local-server-design.md
+  superseded: the server, its app and its Docker image left the plugin (owner, 2026-12-09); main is a client-agnostic plugin
 
 - [decision] Everything left for the owner is a Daily Tracker row at once, never only in chat -> in force since 0.17.1
   date: 2026-10-01

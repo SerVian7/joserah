@@ -3,9 +3,8 @@
  * The parts a session is briefed with, named one by one: the standing layers (who you are talking to, who you are,
  * the owner's overlay and rules) and the "now" brief (date, open tasks, today's journal, recent learnings).
  *
- * Shared by hooks/session-start.js and hooks/session-brief.js, which print them exactly as before, and by the app's
- * context builder (server/src/core/context.ts), which sends them to a model as named, capped parts. One file, so
- * what a Claude Code session reads and what the app sends can never drift apart.
+ * Shared by hooks/session-start.js and hooks/session-brief.js, which print them exactly as before. One file, so
+ * the two hooks can never drift apart.
  *
  * Reads only inside the workspace and never writes: creating today's journal stub stays session-brief's job.
  */
@@ -273,7 +272,7 @@ function learnedBlock(root) {
 }
 
 // The standing layers as named parts, in the order a model reads them. `assistantName`, when given, stands in for the
-// workspace's own (the app keeps the name as a setting). A layer with nothing to say is left out.
+// workspace's own. A layer with nothing to say is left out.
 function standingParts(root, { worker = false, assistantName = '' } = {}) {
   const cfg = { ...(readConfig(root) || {}), ...(assistantName ? { assistantName } : {}) };
   const overlay = agentOverlayBody(root);
