@@ -3,7 +3,9 @@
  * PreToolUse(every tool) hook — silence guard. Silent outside a Joserah
  * workspace and inside a subagent (its payload carries `agent_id`). Counts
  * the main thread's tool calls since the owner's last message; on the 3rd and
- * every 3rd after, adds one line of context. Never blocks a tool, and exits 0
+ * every 3rd after, adds one line of context; with the crew on, the first lookup
+ * tool (Read, Grep, Glob, Bash, WebFetch, WebSearch) per owner message adds the
+ * reader line (Voice looks nothing up itself). Never blocks a tool, and exits 0
  * on any error: a nudge must not be able to break a tool call.
  *
  * The count lives in the OS temp dir, one small file per session, like the
@@ -11,10 +13,12 @@
  */
 'use strict';
 const fs = require('fs');
-const { findWorkspace } = require('./lib/workspace');
+const { findWorkspace, readConfig } = require('./lib/workspace');
 const { toolCountFile } = require('./lib/tool-count');
+const { crewOn } = require('./lib/brief-parts');
 
 const EVERY = 3;
+const LOOKUP = new Set(['Read', 'Grep', 'Glob', 'Bash', 'WebFetch', 'WebSearch']);
 
 // Same idle-timer read as the other hooks: stdin is not always closed.
 function readStdin(idleMs = 1000) {
@@ -35,16 +39,18 @@ function readStdin(idleMs = 1000) {
     if (input.agent_id) return;
     const file = toolCountFile(input.session_id);
     if (!file) return;
-    let n = 0;
-    try { n = parseInt(fs.readFileSync(file, 'utf8'), 10) || 0; } catch { /* first call */ }
+    let raw = '';
+    try { raw = fs.readFileSync(file, 'utf8'); } catch { /* first call */ }
+    let n = parseInt(raw, 10) || 0;
     n += 1;
-    fs.writeFileSync(file, String(n), 'utf8');
-    if (n % EVERY) return;
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        additionalContext: `${n} tool calls since the owner's last message — if the answer is already in hand, answer now; if not, tell the owner in one line what is happening.`,
-      },
-    }));
+    // Voice looks nothing up itself: one reader nudge per owner message, crew on only. The file holds "<n>" or "<n> r" once nudged.
+    const nudged = / r$/.test(raw);
+    const reader = !nudged && LOOKUP.has(input.tool_name) && crewOn(readConfig(findWorkspace(process.cwd())));
+    fs.writeFileSync(file, String(n) + (nudged || reader ? ' r' : ''), 'utf8');
+    const lines = [];
+    if (reader) lines.push('Voice looks nothing up itself: hand this to a reader agent and relay its line.');
+    if (!(n % EVERY)) lines.push(`${n} tool calls since the owner's last message — if the answer is already in hand, answer now; if not, tell the owner in one line what is happening.`);
+    if (!lines.length) return;
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: lines.join(' ') } }));
   } catch { /* never break a tool call */ }
 })().finally(() => process.exit(0));
