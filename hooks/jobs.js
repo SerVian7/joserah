@@ -60,6 +60,14 @@ function writePending(session, list) {
 const jobsDir = (root) => path.join(root, '.joserah', 'desk', 'jobs');
 const jobFile = (root, slug) => path.join(jobsDir(root), `${slug}.json`);
 const readJob = (root, slug) => { try { return JSON.parse(fs.readFileSync(jobFile(root, slug), 'utf8')); } catch { return null; } };
+/** The job file of a slug; when a crew launch names a slug nobody wrote, a minimal `run` file is made (never an existing one). */
+function ensureJob(root, slug, desc) {
+  const j = readJob(root, slug);
+  if (j) return j;
+  const job = { title: taskOf(desc).task || slug, state: 'run', started: J.isoLocal(now()) };
+  try { fs.writeFileSync(jobFile(root, slug), JSON.stringify(job, null, 1) + '\n', { flag: 'wx' }); } catch { return readJob(root, slug); }
+  return job;
+}
 const agentsPath = (root) => path.join(jobsDir(root), '_agents.json');
 function loadAgents(root) {
   try { const j = JSON.parse(fs.readFileSync(agentsPath(root), 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; }
@@ -122,7 +130,7 @@ function adopt(root, input, agents, agent) {
   const list = readPending(input.session_id);
   const p = list.find((x) => x.tu === String(meta.toolUseId || ''));
   const slug = (p && p.job) || tokenOf({ description: meta.description }) || (up && up.job);
-  if (!slug || !readJob(root, slug)) return;
+  if (!slug || !ensureJob(root, slug, meta.description)) return;
   const model = (p && p.model) || (typeof meta.model === 'string' && /^[\w.:[\]-]{1,40}$/.test(meta.model) ? meta.model : undefined);
   agents[agent] = { job: slug, role, state: 'work', since: now().toISOString(), ...taskOf(meta.description), ...(model ? { model } : {}), ...(p && p.effort ? { effort: p.effort } : {}), ...(id(meta.parentAgentId) ? { parent: meta.parentAgentId } : {}), transcript: f };
 }
@@ -145,6 +153,7 @@ function apply(event, root, input, agents) {
     const role = roleOf(ti.subagent_type);
     if (ROLES.includes(role) && id(input.session_id) && input.tool_use_id) {
       const list = readPending(input.session_id);
+      if (tokenOf(ti)) ensureJob(root, tokenOf(ti), ti.description);
       list.push({ tu: String(input.tool_use_id), role, job: tokenOf(ti), at: now().getTime(), ...launchOf(ti), ...taskOf(ti.description) });
       writePending(input.session_id, list);
     }
@@ -157,10 +166,10 @@ function apply(event, root, input, agents) {
       const slug = (p && p.job) || tokenOf(ti);
       if (agents[aid]) { if (tr.status === 'completed') setState(agents[aid], 'idle'); } // the id's one entry only moves
       else if (tr.status !== 'completed') {
-        if (slug && readJob(root, slug)) {
+        if (slug && ensureJob(root, slug, ti.description)) {
           const model = (p && p.model) || launchOf(ti).model || (typeof tr.resolvedModel === 'string' ? tr.resolvedModel : undefined);
           agents[aid] = { job: slug, role, state: 'work', since: now().toISOString(), ...taskOf((p && p.task) || ti.description), ...(model ? { model } : {}), ...(p && p.effort ? { effort: p.effort } : {}), ...(agent ? { parent: agent } : {}), ...(transcriptOf(input, aid) ? { transcript: transcriptOf(input, aid) } : {}) };
-        } else warn.push(`[jobs] agent ${aid} (${role}) has no job line: put job:<slug> of an existing job file in the Agent call's description.`);
+        } else warn.push(`[jobs] agent ${aid} (${role}) has no job line: put job:<slug> in the Agent call's description.`);
       }
     }
     if (p) writePending(input.session_id, list.filter((x) => x !== p));

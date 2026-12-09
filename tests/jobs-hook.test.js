@@ -47,14 +47,12 @@ test('a resumed agent moves its own entry back to work: never a second entry', (
   assert.strictEqual(Object.keys(a).length, 1); assert.strictEqual(a.A1.state, 'work'); assert.strictEqual(a.A1.job, 'a');
 });
 
-test('no job token or no such job: no entry is created and the writer gets a one-line warning', (t) => {
+test('no job token: no entry, no job file, and the writer gets a one-line warning', (t) => {
   const d = mk(t);
   hook(d, 'pre-tool-use', pre('tu1', 'no token here'));
   const r = hook(d, 'post-tool-use', post('tu1', 'A1', 'no token here'));
   assert.deepStrictEqual(agents(d), {});
   assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /job:<slug>/);
-  hook(d, 'pre-tool-use', pre('tu2', 'x job:missing')); hook(d, 'post-tool-use', post('tu2', 'A2', 'x job:missing'));
-  assert.deepStrictEqual(agents(d), {});
   hook(d, 'subagent-start', start('A9')); // a start alone never invents a line
   assert.deepStrictEqual(agents(d), {});
 });
@@ -205,4 +203,31 @@ test('an entry made before tasks were kept is named once from its launch meta on
   fs.writeFileSync(path.join(d, '.joserah', 'desk', 'jobs', '_agents.json'), JSON.stringify({ A7: { job: 'a', role: 'builder', state: 'work', since: '2026-10-13T08:59:00.000Z' } }));
   hook(d, 'post-tool-use', { ...base, agent_type: 'builder', tool_name: 'Read', tool_input: {} });
   assert.strictEqual(agents(d).A7.task, 'Link shelf');
+});
+
+// A job file is never missing: an Agent call that names job:<slug> with no file gets a minimal run file (a Sonnet main
+// session and an Opus Lead both skipped writing it, twice out of two, in the 2026-12-09 live run).
+const jobFile = (d, slug) => path.join(d, '.joserah', 'desk', 'jobs', slug + '.json');
+test('an Agent call naming a job with no file writes a run job file, and the agent is recorded', (t) => {
+  const d = mk(t);
+  hook(d, 'pre-tool-use', pre('tu1', 'Plan the thing job:new-slug', 'architect'));
+  const j = JSON.parse(fs.readFileSync(jobFile(d, 'new-slug'), 'utf8'));
+  assert.strictEqual(j.title, 'Plan the thing'); assert.strictEqual(j.state, 'run'); assert.ok(j.started);
+  assert.strictEqual(require('child_process').spawnSync(process.execPath, [path.join(PLUGIN_ROOT, 'tools', 'jobs-check.js'), path.dirname(jobFile(d, 'x'))], { encoding: 'utf8' }).status, 0);
+  const r = hook(d, 'post-tool-use', post('tu1', 'A1', 'Plan the thing job:new-slug', 'architect'));
+  assert.strictEqual(r.stdout, ''); assert.strictEqual(agents(d).A1.job, 'new-slug');
+  // the post alone (no pre seen) also writes it
+  hook(d, 'post-tool-use', post('tu9', 'A9', 'Other job:late-slug', 'scout'));
+  assert.ok(fs.existsSync(jobFile(d, 'late-slug'))); assert.strictEqual(agents(d).A9.job, 'late-slug');
+});
+test('an existing job file is never touched, a worker with no token makes no file, and adopt writes one for a meta token', (t) => {
+  const d = mk(t);
+  const before = fs.readFileSync(jobFile(d, 'a'), 'utf8');
+  hook(d, 'pre-tool-use', pre('tu1', 'x job:a')); hook(d, 'post-tool-use', post('tu1', 'A1', 'x job:a'));
+  assert.strictEqual(fs.readFileSync(jobFile(d, 'a'), 'utf8'), before);
+  hook(d, 'pre-tool-use', pre('tu2', 'no token')); 
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(jobFile(d, 'a'))).filter((n) => n.endsWith('.json') && !n.startsWith('_')).sort(), ['a.json', 'b.json']);
+  const base = metaAgent(d, 'A7', { agentType: 'builder', description: 'Build it job:meta-slug', toolUseId: 'gone' });
+  hook(d, 'subagent-start', { ...base, agent_type: 'builder' });
+  assert.strictEqual(JSON.parse(fs.readFileSync(jobFile(d, 'meta-slug'), 'utf8')).title, 'Build it'); assert.strictEqual(agents(d).A7.job, 'meta-slug');
 });
