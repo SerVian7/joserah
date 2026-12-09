@@ -1104,7 +1104,7 @@ test('nothing about marketplaces, cache copies or claude plugin update is left i
 // Owner, 2026-09-30: a factual question got lookup after lookup in silence.
 // Every third tool call since the owner's last message, one line of context.
 function toolCall(ws, session, extra) {
-  const r = runHook('tool-count.js', ws, JSON.stringify({ session_id: session, tool_name: 'Read', ...(extra || {}) }));
+  const r = runHook('tool-count.js', ws, JSON.stringify({ session_id: session, tool_name: 'Write', ...(extra || {}) }));
   assert.strictEqual(r.status, 0, r.stderr);
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
 }
@@ -1140,11 +1140,35 @@ test('a subagent\'s tool calls are neither counted nor nudged, and outside a wor
   const s = session();
   for (let i = 0; i < 4; i++) assert.strictEqual(toolCall(ws, s, { agent_id: 'a1', agent_type: 'Explore' }), null);
   assert.strictEqual(toolCall(ws, s), null, 'the subagent calls did not count for the main thread');
-  const outside = runHook('tool-count.js', tmpdir(t), JSON.stringify({ session_id: s, tool_name: 'Read' }));
+  const outside = runHook('tool-count.js', tmpdir(t), JSON.stringify({ session_id: s, tool_name: 'Write' }));
   assert.strictEqual(outside.status, 0);
   assert.strictEqual(outside.stdout, '');
   const garbage = runHook('tool-count.js', ws, 'not json');
   assert.strictEqual(garbage.status, 0);
+});
+
+// 2026-12-09 (owner): Voice looks nothing up itself; a lookup tool on the main thread gets one reader nudge per owner message.
+test('a lookup tool on the main thread adds the reader line once per owner message; never a block', (t) => {
+  const ws = hookWs(t);
+  const s = session();
+  const first = toolCall(ws, s, { tool_name: 'Read' });
+  assert.match(first.additionalContext, /Voice looks nothing up itself: hand this to a reader agent and relay its line./);
+  assert.ok(!('permissionDecision' in first));
+  assert.strictEqual(toolCall(ws, s, { tool_name: 'Grep' }), null, 'once per owner message');
+  assert.match(toolCall(ws, s, { tool_name: 'Bash' }).additionalContext, /^3 tool calls/);
+  runHook('user-prompt-submit.js', ws, JSON.stringify({ prompt: 'again', session_id: s }));
+  assert.match(toolCall(ws, s, { tool_name: 'Glob' }).additionalContext, /reader agent/, 'the next owner message starts again');
+});
+
+test('the reader line is not added for Agent or Write, inside a subagent, or with the crew off', (t) => {
+  const ws = hookWs(t);
+  assert.strictEqual(toolCall(ws, session(), { tool_name: 'Agent' }), null);
+  assert.strictEqual(toolCall(ws, session(), { tool_name: 'Write' }), null);
+  assert.strictEqual(toolCall(ws, session(), { tool_name: 'Read', agent_id: 'a1' }), null);
+  const p = path.join(ws, '.joserah', 'config.json');
+  const cfg = JSON.parse(fs.readFileSync(p, 'utf8')); cfg.crew = false;
+  fs.writeFileSync(p, JSON.stringify(cfg));
+  assert.strictEqual(toolCall(ws, session(), { tool_name: 'Read' }), null);
 });
 
 test('the tool counter is registered for every tool', () => {
@@ -1316,6 +1340,7 @@ test('crew absent: the Voice line, as for true (owner, 2026-11-23)', (t) => {
   assert.ok(!('crew' in JSON.parse(fs.readFileSync(path.join(dir, '.joserah', 'config.json'), 'utf8'))));
   const ctx = JSON.parse(runHook('session-start.js', dir).stdout).hookSpecificOutput.additionalContext;
   assert.match(ctx, /Crew: on — you only talk/);
+  assert.match(ctx, /a one-lookup question goes through one cheap reader agent whose line you relay; you search, read and run nothing yourself/);
 });
 test('crew off (false, disabled): no Voice line, the worker line as before, the developer-mode off line stays', (t) => {
   const dir = path.join(tmpdir(t), 'ws');
