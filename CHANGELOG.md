@@ -3,9 +3,9 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
-## Unreleased
+## 0.26.0
 
-Draft for the next release (the number and the date are set when it is cut). Owner, 2026-12-09.
+0.26.0 — the crew is on by default, on cheaper models, and the main session stops doing the work itself. Owner, 2026-12-09.
 
 - **The crew is on unless you switch it off.** A workspace with no `crew` key now gets the crew at its next `/joserah:update`; `"crew": false` in `.joserah/config.json` switches it off.
 - **Cheaper default models, set once.** Builder now runs on `sonnet` (it was `opus`); Lead and Architect stay on `opus`, Scout on `sonnet`, Sentry on `haiku`. `haiku` is used only for short, bounded jobs, and a Haiku role is compacted at a 100k-token window. A `crew` block of your own keeps its models.
@@ -13,13 +13,19 @@ Draft for the next release (the number and the date are set when it is cut). Own
 - **Fable is never started by default.** It can bill your paid usage credits without asking. To run the Architect on it, put `"crew": { "architect": { "model": "fable" } }` in `.joserah/config.json` and run `/joserah:update`; the update keeps that line.
 - **Sentry can drive a screen or KVM** for a short, bounded job, exactly the steps briefed; the agent that opened it checks its report before believing it.
 - **Agents talk in English, in the fewest words, and hand material over as a file path**, never pasted.
+- **Lead and Architect start with the `orchestrate` skill loaded** (Lead also `feedback`), so they no longer have to look it up; Builder, Scout and Sentry load none.
+- **The main session looks nothing up itself.** A one-lookup question goes through one cheap read-only reader agent, and the main session relays its line; it runs no search, file read or command of its own.
+- **A compaction keeps the newest decisions.** What Lead and the main session carry across a compaction lists decisions newest first, within 6,000 characters, and a `[cut]` line names the Ledger when older ones were left out. An owner's decision is recorded with his words quoted.
+- **A new `handoff` skill** (`/joserah:handoff`) writes the end-of-session note the next session can continue from without re-deciding anything.
+- **`principles.md`.** When `learned.md` has outgrown the briefing, the sweep offers to distil it into `.joserah/principles.md`; it is injected at session start when it exists, and `learned.md` stays the archive.
+- **A worker always shows on the Tracker.** If a launch names `job:<slug>` but no job file exists, the hook writes a minimal `run` file; an existing file is never touched.
 - **One planning rule.** Lead opens the Architect whenever a plan is needed or must change; the Architect plans and stops. Merged with 0.25.1's "talking about a topic is not a work order".
 - **The Tracker counts every worker**: ones launched in the foreground, resumed by message or nested inside another.
 - **No standing "end every reply with the Tracker link".** The `replyLink` key and the Stop hook that blocked long chat replies are gone; the assistant gives the link when you ask.
 - **The session brief** lists the newest open tasks first and marks stale ones, reads learnings by date, and includes `.joserah/principles.md` when it exists.
 - **A lowercase file or job name is no longer masked as a secret** in notes the hooks write.
 - **Tests:** no console windows open during a test run, and the suite shares one headless browser.
-- **Prompt version 33.** `/joserah:update` brings your workspace to it.
+- **Prompt version 33.** Tighter wording, `principles.md` and the `handoff` skill named; `/joserah:update` brings your workspace to it.
 
 ## 0.25.1
 
