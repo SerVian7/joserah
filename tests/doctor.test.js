@@ -4,8 +4,22 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { PLUGIN_ROOT, tmpdir, runTool, fakeMarketplace, crewOn } = require('./helpers');
+const os = require('os');
+const { PLUGIN_ROOT, tmpdir, runTool: runToolRaw, fakeMarketplace, crewOn } = require('./helpers');
 const nf = require(path.join(PLUGIN_ROOT, 'tools', 'lib', 'note-format'));
+
+// The 'plugin-location' check reads the real ~/.claude/skills and warns in any
+// checkout not linked from there (a worktree, CI), which would make the exact
+// warning counts below depend on the machine. Every doctor run gets a temporary
+// home whose skills/joserah links to this checkout, as on a correctly set-up machine.
+const FAKE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'joserah-home-'));
+fs.mkdirSync(path.join(FAKE_HOME, '.claude', 'skills'), { recursive: true });
+fs.symlinkSync(PLUGIN_ROOT, path.join(FAKE_HOME, '.claude', 'skills', 'joserah'), 'junction');
+process.on('exit', () => fs.rmSync(FAKE_HOME, { recursive: true, force: true }));
+function runTool(tool, args, opts = {}) {
+  if (tool !== 'doctor.js') return runToolRaw(tool, args, opts);
+  return runToolRaw(tool, args, { ...opts, env: { HOME: FAKE_HOME, USERPROFILE: FAKE_HOME, ...(opts.env || {}) } });
+}
 
 function freshWs(t) {
   const dir = path.join(tmpdir(t), 'ws');
