@@ -268,6 +268,8 @@ test('prompt v19 carries the claim-line obligations, the role default, the vault
   assert.ok(text.includes('A page stands on its own — assume the owner reads neither chat nor agent output'), '§5 (v24): pages stand on their own (owner, 2026-10-02)');
   assert.ok(text.includes("the verdict is \"none fits — we don't choose\" plus the one question that would change it"), '§5 (v24): no recommendation for its own sake (owner, 2026-10-02)');
   assert.ok(text.includes('messages are in English, one line plus a file path'), '§5 (v33): agents talk English, one line plus a path (owner, 2026-12-09)');
+  assert.ok(text.includes('learned.md · principles.md ·'), '§4 (v33): the layout names principles.md, written by sweep');
+  assert.ok(text.includes('See the `handoff` skill.'), '§5 (v33): the session-end row names the handoff skill');
   assert.ok(text.includes('a new day needs nothing'),'§5 (v30): a new day needs nothing, no copy and no freeze (owner, 2026-10-13)');
   assert.ok(text.includes('state `run`/`you`/`wait`/`plan`/`done`'), '§5 (v30): explicit Daily Tracker states');
   assert.ok(text.includes('its note plain sentences with the next step and where it happens'), '§5 (v30): open jobs end with the next step');

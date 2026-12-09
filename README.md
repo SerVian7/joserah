@@ -140,6 +140,7 @@ memory's tools and rules and pushes them after the usual notice. Without Joserah
 | `/joserah:sweep` | Tidy the notes and turn their numbers into sourced claim lines |
 | `/joserah:correspondence` | Mail in and out: who it may go to, what a counterparty's message is worth, and the template it is sent in |
 | `/joserah:orchestrate` | Hand work to background agents, brief them, check what comes back |
+| `/joserah:handoff` | End a session with a note the next one can continue from without re-deciding anything |
 | `/joserah:feedback` | Send the developer an anonymised note when Joserah itself misbehaves |
 
 ## Layout
