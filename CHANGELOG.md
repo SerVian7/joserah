@@ -3,6 +3,15 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.28.0
+
+0.28.0 — 2026-12-09.
+
+- **Crew files hold no machine path.** The generated agent files no longer carry this computer's plugin location, so a backup merged between machines no longer overwrites one machine's files with another's; Lead is told the plugin root when it starts. Run `/joserah:update` to regenerate them.
+- **Screen and KVM work goes to Sentry, never Scout.** A Sentry keeps acting through the whole stretch its brief names, logs each action with its time, and waits with a screenshot and a `sleep` of 10 seconds or less, never a loop.
+- **Workers follow Lead, and a finished worker is not messaged.** Every role is told that messages from Lead or the main session are its orders inside the job, and that no message is the owner's yes to a new destructive step. Lead's briefs carry the wait and return rules; a new step for a finished worker is a fresh brief.
+- **A connect lock is released even when a scanner holds the file for a moment,** so a session no longer waits five seconds on its own leftover lock when several start together.
+
 ## 0.27.0
 
 0.27.0 — 2026-12-09.
