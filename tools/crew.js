@@ -52,12 +52,16 @@ function template(role) {
   return { description: text.slice(0, nl).trim(), body: text.slice(nl + 1).replace(/^\n+/, '') };
 }
 
+// Skills whose full text is injected at a role's start (Claude Code: the `skills` frontmatter list; the plugin-namespaced form was seen injected live, 2026-12-09). Builder, Scout and Sentry preload none.
+const PRELOAD = { lead: ['joserah:orchestrate', 'joserah:feedback'], architect: ['joserah:orchestrate'] };
+
 /** The exact text a role's definition should have. */
 function definition(role, { model, effort }) {
   const { description, body } = template(role);
   // Haiku only for short bounded jobs: a Haiku role is compacted at the 100k window, past which its price per token rises.
   const cap = /haiku/i.test(model) ? 'autoCompactWindow: 100000\n' : '';
-  return `---\nname: ${role}\ndescription: ${description}\nmodel: ${model}\neffort: ${effort}\n${cap}---\n${STAMP}\n\n${body}`;
+  const skills = PRELOAD[role] ? `skills:\n${PRELOAD[role].map((s) => `  - ${s}\n`).join('')}` : '';
+  return `---\nname: ${role}\ndescription: ${description}\nmodel: ${model}\neffort: ${effort}\n${skills}${cap}---\n${STAMP}\n\n${body}`;
 }
 
 const isOwners = (file) => fs.existsSync(file) && !fs.readFileSync(file, 'utf8').includes(STAMP);
