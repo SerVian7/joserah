@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: 13a5163 · 2026-12-09 02:53 +03 · port the plugin improvements from app-core to main by file; Builder on sonnet, Haiku capped, no Fable default, main session defaults to sonnet, token economy between agents (prompt v33, unreleased)
+Last change: 967a92b · 2026-12-09 · release 0.26.0: plugin improvements ported to main, default models, token economy, workers without CLAUDE.md, server copy removed, README rewritten
 
 - Released: 0.24.0 on main, 993 tests (`node --test tests/*.test.js`): 990 pass, 3 doctor tests fail in any checkout not linked from ~/.claude/skills (same on 0.23.0), prompt v31.
 - Ready, not merged: 0.25.0 on branch `feat/swe-records` (from main 0.24.0), 1020 tests: 1017 pass, the same 3 doctor tests fail (also on 1f9d808, main). The sweep reads a content ledger (`tools/sweep-scope.js`) and makes records ([CHANGELOG.md](../CHANGELOG.md)).
@@ -64,7 +64,8 @@ Six runs, same model and prompts, crew off vs on; details and caveats: [measurem
   date: 2026-12-09
   by: owner
   source: owner, 2026-12-09: agents talk to each other in English, complete, in few words; CHANGELOG.md Unreleased
-- [decision] work events (`_work/<job>.jsonl`) stay on app-core, off main -> only the app reads them
+- ~~[decision] work events (`_work/<job>.jsonl`) stay on app-core, off main -> only the app reads them~~
+  superseded: work events are not part of the plugin; the app branch that read them is retired (owner, 2026-12-09)
   date: 2026-12-09
   by: owner
   source: owner chose A, 2026-12-09
