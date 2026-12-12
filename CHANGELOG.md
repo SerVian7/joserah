@@ -3,6 +3,12 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.29.0
+
+0.29.0 — 2026-12-12.
+
+- **The sweep reviews working files too.** A new working-files pass inventories intermediate round and draft folders, bulky output under `imports/`, build and render frames, scratch scripts and superseded revisions in cloud storage (count and size per folder), keeps finals and sources, proposes reusable scripts for `.joserah/tools/` and their method for a wiki or project record (a copy; the original under `imports/` is never touched), and lists the rest for deletion in the owner report with counts and sizes. It deletes and edits nothing itself: deletion happens only after the owner's yes, to the trash only, and only what the yes named. Run `/joserah:update` to get the new sweep text.
+
 ## 0.28.0
 
 0.28.0 — 2026-12-09.

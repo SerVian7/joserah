@@ -80,7 +80,8 @@ measurement speaks, the calculation is struck and `superseded:` points at it.
 
 Three things this pass never does: rewrite the owner's prose into its own words, delete a line
 that carries a fact, or **write anything under `imports/`** — no edit, no rename, no tidy-up, no
-"corrected" copy. **Reading it is required**, not merely permitted: §4 asks you to open the source a
+"corrected" copy. (Copying something out of `imports/` to another place, and deleting after the
+owner's yes, are the working-files pass's, §2b — nothing under `imports/` is ever changed in place.) **Reading it is required**, not merely permitted: §4 asks you to open the source a
 claim cites and see the figure inside it, and a claim that was never checked against its source is
 the thing this whole pass exists to stop.
 
@@ -142,6 +143,21 @@ has a name.
 For each subject that moved, its names are searched once across the whole workspace before a line of
 its record is judged or struck: a search returns lines, not files, so the rule that every subject is
 looked up everywhere and a refuted line is struck in the same pass costs a search, not a reading.
+
+## 2b. The working-files pass
+
+The sweep reviews working files too, not only notes: intermediate round and draft folders, bulky
+output under `imports/`, build or render frames, scratch scripts, superseded revisions in cloud
+storage (Drive and the like). **This pass lists and proposes; it deletes and edits nothing.**
+
+1. **Inventory** — count and size per folder, grouped by kind.
+2. **Keep** — finals and sources are kept, always.
+3. **Rescue** — a reusable script is proposed for `.joserah/tools/`, and the method it carried for a
+   wiki or project record: a copy into the backed-up tree, written once the owner agrees, and the original
+   under `imports/` is never edited, renamed or moved in place (AGENTS.md rule 4).
+4. **Propose the rest for deletion** — one list for the owner report (§6), with counts and sizes.
+   Deleted only after the owner's yes, to the trash only (never a permanent delete), and only what
+   the yes named (AGENTS.md rule 2). No yes, nothing is touched.
 
 ## 3. Delegating it
 
@@ -242,6 +258,8 @@ Three numbers, the cost and one list, in their language, in a few lines:
 - **what the run cost** — the agents used and at what effort. The credit figure itself comes from
   the owner's own client, not from here: report what was spent on, say where the number is, and
   never invent one.
+- **working files proposed for deletion** (§2b), one list with counts and sizes, and the scripts and
+  methods proposed to keep — nothing is deleted before the owner's yes;
 - the questions the sweep could not answer, one list: numbers with no source, contradictions with no
   measurement to settle them, pages whose subject nobody could name, names nothing explains ("Bunlar
   kim, ne?"), short forms several records could take, and records that look like one thing. Nothing
