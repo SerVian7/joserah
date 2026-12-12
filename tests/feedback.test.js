@@ -438,7 +438,14 @@ test('--report scans with each "hosts" entry from config.json as forbidden vocab
 // spawns a network-capable process or a real `gh`.
 function makeGhShim(shimDir) {
   fs.mkdirSync(shimDir, { recursive: true });
-  fs.copyFileSync(process.execPath, path.join(shimDir, 'gh.exe'));
+  // The shim must win over a real `gh` on PATH on every platform: Windows finds `gh.exe`, POSIX
+  // finds an executable named `gh`. Without the POSIX one the real gh ran here and the result
+  // depended on the live repository (and could file a real issue).
+  if (process.platform === 'win32') {
+    fs.copyFileSync(process.execPath, path.join(shimDir, 'gh.exe'));
+  } else {
+    fs.writeFileSync(path.join(shimDir, 'gh'), `#!/bin/sh\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+  }
   const preload = path.join(shimDir, 'preload.js');
   fs.writeFileSync(preload, [
     "'use strict';",

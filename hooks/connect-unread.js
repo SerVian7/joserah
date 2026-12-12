@@ -62,7 +62,10 @@ for (const [dir, prefix] of [[OWN, ''], ...(DEV ? [[DEV, 'shared:']] : [])]) {
     ins.slice(start).forEach((m, i) => fresh.push({ key, peer, m, shared: !!prefix, order: i }));
   }
 }
-fresh.sort((a, b) => (a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1 : a.order - b.order));
+// A same-time tie falls to each peer's own order, then the peer's name: never to the order
+// the file system happens to list the message files in.
+fresh.sort((a, b) => (a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1
+  : a.order - b.order || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)));
 
 // Take a prefix that fits; the rest waits for the next turn.
 const messages = []; const taken = {}; let used = 0;

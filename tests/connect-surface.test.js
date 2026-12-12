@@ -141,7 +141,7 @@ function wsWith(t, connect) {
   return ws;
 }
 const lines = (arr) => arr.map((o) => JSON.stringify(o)).join('\n') + '\n';
-const inMsg = (id, text) => ({ id, dir: 'in', text, at: new Date().toISOString() });
+const inMsg = (id, text, at) => ({ id, dir: 'in', text, at: at || new Date().toISOString() });
 
 test('hook: silent outside a workspace and without a connect folder', (t) => {
   const outside = tmpdir(t);
@@ -154,9 +154,12 @@ test('hook: silent outside a workspace and without a connect folder', (t) => {
 test('hook: new messages and offers arrive as peer data; the head line counts them; a cut offer name is not a path', (t) => {
   const ws = wsWith(t, true);
   const c = path.join(ws, '.joserah', 'connect');
+  // Distinct times, so the head line's order (oldest first) never rests on a same-millisecond
+  // tie or on the order the file system lists the two message files in.
+  const at = (ms) => new Date(Date.now() + ms).toISOString();
   fs.writeFileSync(path.join(c, 'messages', 'peerone.jsonl'),
-    lines([inMsg('1', MARKER), inMsg('2', MARKER), { id: '3', dir: 'out', text: MARKER, at: 'x' }]));
-  fs.writeFileSync(path.join(c, 'messages', 'laptop.jsonl'), lines([inMsg('4', MARKER)]));
+    lines([inMsg('1', MARKER, at(-3000)), inMsg('2', MARKER, at(-2000)), { id: '3', dir: 'out', text: MARKER, at: 'x' }]));
+  fs.writeFileSync(path.join(c, 'messages', 'laptop.jsonl'), lines([inMsg('4', MARKER, at(-1000))]));
   fs.writeFileSync(path.join(c, 'offers.json'), JSON.stringify([
     { id: 'o1', peer: 'peerone', name: 'file.bin', size: 5, sha256: 'x', created: new Date().toISOString() },
     { id: 'o2', peer: 'peerone', name: 'old.bin', size: 5, sha256: 'x', created: new Date(Date.now() - 11 * 60000).toISOString() },
