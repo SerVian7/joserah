@@ -1,7 +1,7 @@
 {
   "name": "joserah",
   "description": "A personal memory made of plain markdown files you own: its AGENTS.md workspace works with any AI client, and in Claude Code it adds skills, hooks and a crew.",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "author": {
     "name": "Serkan Adem Atay"
   },

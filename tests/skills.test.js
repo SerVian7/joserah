@@ -395,6 +395,22 @@ test('sweep: the ledger is stamped from the workers\' lists, never from file tim
   assert.ok(text.includes('a pointer to a worker\'s report is not the report'));
 });
 
+// 0.29.0 (owner, 2026-12-12): the sweep also reviews working files. It lists and proposes; it deletes and edits nothing.
+test('sweep: the working-files pass lists working files, rescues scripts and method, proposes deletion only after a yes, trash only, imports never edited', () => {
+  const text = sweepText();
+  assert.ok(text.includes('## 2b. The working-files pass'));
+  const s = text.slice(text.indexOf('## 2b.'), text.indexOf('## 3.'));
+  for (const w of ['working files', 'round', 'draft', 'imports/', 'render frames', 'scratch scripts', 'cloud storage',
+    'count and size per folder', 'finals and sources are kept', '.joserah/tools/', 'wiki', 'the original under `imports/` is never edited, renamed or moved in place',
+    'only after the owner\'s yes', 'to the trash only', 'never a permanent delete', 'only what the yes named', 'deletes and edits nothing']) {
+    assert.ok(s.includes(w), `working-files pass says: ${w}`);
+  }
+  const r = text.slice(text.indexOf('## 6.'), text.indexOf('## 7.'));
+  assert.ok(r.includes('working files proposed for deletion') && r.includes('counts and sizes'), 'the owner report carries the deletion list');
+  const rule = text.slice(text.indexOf('Three things this pass never does'), text.indexOf('## 2a.'));
+  assert.ok(rule.includes('2b'), 'the never-write-under-imports line points at the working-files pass');
+});
+
 // Owner, 2026-12-09: one default model set; Haiku only for short bounded jobs; Fable only where the user's own config
 // names it. The spec's JSON block, the orchestrate text and the code cannot drift apart.
 test('the crew spec\'s JSON block equals the shipped defaults', () => {
