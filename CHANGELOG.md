@@ -3,6 +3,14 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.29.1
+
+0.29.1 — 2026-12-12.
+
+- **A guest workspace's host wall holds when its rules are rebuilt on Linux or macOS.** A host path recorded as a drive path (`d:/atay`) used to be read as relative there, so the deny rules walled off a folder inside the workspace instead of the host's; a drive path now stays absolute on every machine. Run `/joserah:update` on a guest workspace to rewrite its settings.
+- **Connect lists new messages in a fixed order.** Messages with the same time are ordered by each peer's own order and then the peer's name, no longer by the order the file system lists the message files in.
+- **The full test suite passes on Linux** (1063 tests: 1056 pass, 0 fail, 7 skipped for Windows or a Windows Edge/Chrome). 0.29.0 shipped with 7 failing here: the feedback-report tests reached the real `gh` because their stand-in existed only for Windows (now one for every platform, so no test can file a real issue), a journal test assumed the machine's clock was at +03:00 (the test now pins its zone), and the connect and guest-wall tests above.
+
 ## 0.29.0
 
 0.29.0 — 2026-12-12.

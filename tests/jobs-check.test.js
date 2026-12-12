@@ -1,5 +1,10 @@
 'use strict';
 require('./hide-windows.js');
+// The journal line and the filled-in `finished` are written in the machine's local time, and the
+// expectations below are written for +03:00. Pin the zone (Istanbul keeps +03:00 all year) so the
+// result does not depend on the zone of the machine the suite runs on. Each test file runs in its
+// own process, so this reaches no other file.
+process.env.TZ = 'Europe/Istanbul';
 // tools/jobs-check.js: schema + rules for a job file, and the once-only journal line when a job is done.
 const test = require('node:test'); const assert = require('node:assert');
 const fs = require('fs'); const path = require('path');

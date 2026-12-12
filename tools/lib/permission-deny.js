@@ -43,7 +43,11 @@ const GUEST_MACHINE_DENY = [
 // disagree about what a stored hostPath means.
 function hostPathsFor(cfg, root) {
   const p = cfg && cfg.hosting && cfg.hosting.hostPath;
-  return p ? [path.resolve(root, p)] : [];
+  if (!p) return [];
+  // A drive path (`d:/atay`) is absolute wherever the rules are compiled: on a POSIX machine
+  // path.resolve would read it as relative and wall off `<root>/d:/atay` instead of the host.
+  if (/^[A-Za-z]:[\\/]/.test(p)) return [path.win32.normalize(p)];
+  return [path.resolve(root, p)];
 }
 
 // Claude Code accepts an absolute path rule as `//<drive>/<path>/**`; a
