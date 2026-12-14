@@ -35,18 +35,34 @@ test('AGENTS.md stays within 15600 bytes', () => {
   assert.ok(n <= 15600, 'size ' + n);
 });
 
-test('sentry (screen work; skills/pilot is not on main yet): the screen lines', () => {
-  assert.match(sentry, /Already in a menu that holds what the owner wants: read it there; never leave it before that/);
-  assert.match(sentry, /Never send a key, reset or power action without seeing the screen and saying it first/);
-  assert.match(sentry, /Clear stale jobs before starting new ones; one job at a time on a screen/);
-  assert.match(sentry, /a supervisor sets the decision model's goals and reads its log; it never reads big outputs; known key paths go in one batch/);
-  assert.match(sentry, /An owner update to a running job goes to its supervisor; stop\/restart only if a new way of working is ordered/);
-  assert.match(sentry, /Check which browser and machine a debug port reaches before driving it; open browsers only in dev mode/);
-  assert.match(sentry, /onepw-secrets/);
+test('pilot skill holds the screen lines; sentry only points to it', () => {
+  const pilot = fs.readFileSync(path.join(ROOT, 'skills', 'pilot', 'SKILL.md'), 'utf8');
+  assert.match(pilot, /Already in a menu that holds what the owner asked about:\*\* have it read there at once/);
+  assert.match(pilot, /Never send a key, reset or power action without seeing the screen and saying it first/);
+  assert.match(pilot, /Clear stale jobs before starting new ones, without pressing keys; one job at a time on a screen/);
+  assert.match(pilot, /The pilot sets the decision model's goals and reads its log/);
+  assert.match(pilot, /Never read big outputs/);
+  assert.match(pilot, /Known key paths go in one batch/);
+  assert.match(pilot, /On an owner update: pass it to the running pilot/);
+  assert.match(pilot, /check which browser and machine a debug port reaches first/);
+  assert.match(pilot, /onepw-secrets/);
+  assert.match(pilot, /after every action it takes its own screenshot to confirm the result/);
+  assert.match(pilot, /act at once when it appears/);
+  assert.match(pilot, /shaped to how this owner or team worked before/);
+  assert.match(pilot, /shape the roadmap and brief to that way, not a generic one/);
+  assert.match(pilot, /drives a dev-mode browser itself over its debug port/);
+  assert.match(pilot, /checked on screen, not guessed/);
+  assert.match(sentry, /\*\*pilot\*\* skill's job/);
+  assert.doesNotMatch(sentry, /Screen rules/);
 });
 
 test('onepw-secrets: a rejected password is never re-sent; credentials come from the password manager and are corrected in the existing record', () => {
   assert.match(secrets, /A rejected password is never re-sent/);
   assert.match(secrets, /a second password prompt may be the confirm box: check before calling it a rejection/i);
   assert.match(secrets, /Credentials come from the password manager and are corrected in the existing record, not a new one/);
+});
+
+test('AGENTS.md rule 3: a vault window only when the owner is asked in that message to type a value; no value means no window', () => {
+  assert.match(agents, /ask them in that message to type it, then run `node \.joserah\/tools\/secret\.js --set <scope>\.<system>\.<field> --dialog`/);
+  assert.match(agents, /No value: stop and report, no window\./);
 });

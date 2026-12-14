@@ -3,6 +3,15 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.5
+
+0.30.5 — 2026-12-14.
+
+- **The pilot skill lands** (prompt version 39). Screen work (a PC behind a KVM, a BIOS, an installer, a browser page no API reaches) is now the `pilot` skill's job: a supervising agent holds the roadmap and steers a fast decision model, never presses keys, updates the owner at every step, and shapes its brief to how this owner worked before. Where no decision model is configured, a light agent drives the screen under the same rules.
+- **The screen lines moved into the pilot skill.** The 0.30.4 screen rules that lived in the Sentry brief (read a menu that holds the answer, never send a key or reset unseen, clear stale jobs, one job per screen, batch known key paths, owner updates go to the running pilot, dev-mode browsers) now live in `skills/pilot`; Sentry keeps watch duty and a pointer.
+- **A rule is restored.** 0.30.4 had dropped "Never inflate a passing aside into a rule" from the hard rules; it is back word for word, with the "Unasked actions" exception of 0.30.3 restored in full ("the routine steps of the asked work ... everything else unasked is proposed first"). To stay within the size limit, a few redundant words were tightened; no other rule was removed.
+- **Vault line.** Saving a secret: the assistant asks the owner in that message to type the value, then runs the save line with `--dialog`; no value means stop and report, no window.
+
 ## 0.30.4
 
 0.30.4 — 2026-12-14.

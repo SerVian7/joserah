@@ -14,7 +14,7 @@ const bullet = (head) => s2.split('\n').find((l) => l.startsWith('- **' + head))
 test('Unasked actions: routine steps of the asked work are the exception, everything else is proposed first', () => {
   const b = bullet('Unasked actions.');
   assert.ok(b, 'bullet present');
-  assert.match(b, /Exception: the routine steps named above are done, not proposed\./);
+  assert.match(b, /Exception: the routine steps of the asked work named above are done, not proposed; everything else unasked is proposed first\./);
   assert.ok(b.includes('It never undoes it on its own and never answers with a bare apology.'), 'owner sentences kept');
 });
 
