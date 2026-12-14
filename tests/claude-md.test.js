@@ -33,8 +33,8 @@ const migrate = (dir, extra = []) => JSON.parse(runTool('migrate.js', [dir, ...e
 const doctorLine = (dir) => runTool('doctor.js', [dir]).stdout.split('\n')
   .find((l) => /CLAUDE\.md imports the standing layers/.test(l)) || '';
 
-test('the stub imports AGENTS.md, the role file and the directives, workspace-relative', () => {
-  assert.deepStrictEqual(CLAUDE_MD_IMPORTS, ['AGENTS.md', 'JOSERAH-ROLE.md', '.joserah/directives.md']);
+test('the stub imports AGENTS.md, the role file, the directives and the principles, workspace-relative', () => {
+  assert.deepStrictEqual(CLAUDE_MD_IMPORTS, ['AGENTS.md', 'JOSERAH-ROLE.md', '.joserah/directives.md', '.joserah/principles.md']);
   for (const rel of CLAUDE_MD_IMPORTS) assert.match(CLAUDE_MD, new RegExp(`^@${rel.replace(/\./g, '\\.')}$`, 'm'));
   assert.doesNotMatch(CLAUDE_MD, /@\.joserah\/agent\.md/,
     'the overlay is only the text below its marker; importing the file would hand over the shipped essay');
@@ -128,4 +128,28 @@ test('doctor: ok on the stub, FAIL when missing or stale, warn on an owner file 
 
   fs.writeFileSync(claudeMd(dir), '# mine\n\n' + CLAUDE_MD_IMPORTS.map((r) => '@' + r).join('\n') + '\n');
   assert.match(doctorLine(dir), /^ok\s/);
+});
+
+// 2026-12-14 root-cause fix F2 (R4): the principles came last in the hook's output and were cut from the end
+// (P6-P14 never arrived). Imported through CLAUDE.md they arrive whole, so the hook stands down for them too.
+test('F2: at the root the principles come through the CLAUDE.md import, whole, and the hook does not send them again', (t) => {
+  const dir = ws(t);
+  const body = '# Principles\n\n' + Array.from({ length: 14 }, (_, i) => `## P${i + 1} rule\nPRINCIPLE-BODY-${i + 1} ` + 'x'.repeat(700)).join('\n\n');
+  fs.writeFileSync(path.join(dir, '.joserah', 'principles.md'), body);
+  assert.ok(body.length > 6000, 'longer than the hook used to carry');
+  const ctx = standing(dir);
+  assert.doesNotMatch(ctx, /PRINCIPLE-BODY-1\b/, 'sent once, through CLAUDE.md');
+  assert.doesNotMatch(ctx, /## Principles \(\.joserah\/principles\.md\)/);
+  assert.doesNotMatch(ctx, /\[cut\]/, 'no cut line for a file that loads whole');
+});
+
+test('F2: without the import (no stub, or a subfolder) the hook still carries the principles', (t) => {
+  const dir = ws(t);
+  fs.writeFileSync(path.join(dir, '.joserah', 'principles.md'), '# Principles\n\n## P1 rule\nPRINCIPLE-BODY-1 act on his aim.');
+  fs.mkdirSync(path.join(dir, 'projects', 'p'), { recursive: true });
+  assert.match(standing(path.join(dir, 'projects', 'p')), /PRINCIPLE-BODY-1/);
+  fs.rmSync(claudeMd(dir));
+  assert.match(standing(dir), /PRINCIPLE-BODY-1/);
+  fs.writeFileSync(claudeMd(dir), '# mine\n\n@AGENTS.md\n');
+  assert.match(standing(dir), /PRINCIPLE-BODY-1/, 'an owner file that does not import it');
 });

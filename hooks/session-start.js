@@ -163,7 +163,8 @@ if (agentBody) { shrinkable.push({ idx: parts.length, source: '.joserah/agent.md
 const directives = viaClaudeMd.has('.joserah/directives.md') ? '' : directivesBlock(ROOT);
 if (directives) parts.push(directives);
 // 2026-11-25 (owner): .joserah/principles.md, after the directives; absent file, nothing added.
-const principles = principlesBlock(ROOT);
+// 2026-12-14: imported by the generated CLAUDE.md, it arrives whole there; sent again here it would be capped and cut.
+const principles = viaClaudeMd.has('.joserah/principles.md') ? '' : principlesBlock(ROOT);
 if (principles) parts.push(principles);
 // First, ahead of the budget cut, so a cut can never take it; the budget
 // shrinks by its length.
