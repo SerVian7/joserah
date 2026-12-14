@@ -1,6 +1,6 @@
 ---
 name: pilot
-description: Use when screen work is to be done on an interface no API reaches (a PC behind a KVM, a BIOS, an installer, a VM desktop, a browser page) and a supervising agent must steer a fast decision model through it, or, where no decision model is configured, a light agent must drive the screen itself - or when such a job is running and the owner updates it, asks where it stands, or a stale job is in the way.
+description: Use when screen work is to be done on an interface no API reaches (a PC behind a KVM, a BIOS, an installer, a VM desktop, a browser page) and a supervising agent must steer a fast decision model through it, or, where no decision model is configured, that agent drives the screen itself - or when such a job is running and the owner updates it, asks where it stands, or a stale job is in the way.
 ---
 
 # pilot
@@ -11,13 +11,13 @@ Why the rules are what they are: the decision model sees one frame at a time and
 
 ## When pilot applies
 
-Any screen no API reaches. The script additionally needs a decision-model API: the screen tool's decision client reads its API key from the workspace vault (look for the key's name in the vault's name list, never print a value), and the screen tool answers a list of interfaces that shows the one the owner means. Either missing, or no screen tool with a decision loop: no script; fast visual work then goes to a light-tier agent (a small, fast model) that drives the screen itself in a loop of screenshot, act, screenshot again, with whatever screen or KVM tools the runtime offers (status first, then a screenshot to see what it drives), bound by "Power, panic, no video" and "Standing rules" below. Whoever wants the faster way supplies the API key.
+Any screen no API reaches. The script additionally needs a decision-model API: the screen tool's decision client reads its API key from the workspace vault (look for the key's name in the vault's name list, never print a value), and the screen tool answers a list of interfaces that shows the one the owner means. Either missing, the quota out, or no screen tool with a decision loop: no script, and the pilot drives every screen itself the way it drives text screens: screenshot, read, one key, verify on a fresh screenshot, one-line milestone, with whatever screen or KVM tools the runtime offers (status first, then a screenshot to see what it drives). Whoever wants the faster way supplies the API key.
 
 ## Who drives which screen
 
 One hand on a screen at a time: the pilot or its script, never both, and never the talking session.
 
-**Text and firmware screens are the pilot's.** A BIOS or UEFI setup, a boot menu, a bootloader, a text installer, a console and any screen that stands still until a key arrives. A KVM tool's direct controls are the pilot's own hands on text and firmware screens and serve non-screen jobs (media or ISO mounting, firmware, display settings); a fast visual loop is driven only through the decision loop. Check the KVM's status first (this machine's KVM, video and input link both), then: read the screen's own key legend, send one key or one known key path, take a fresh frame, send the next. Known key paths go in one batch; an unknown screen gets one key, then a frame. Move fast: such a screen needs no model between you and it. One milestone line per screen.
+**Text and firmware screens are the pilot's.** A BIOS or UEFI setup, a boot menu, a bootloader, a text installer, a console and any screen that stands still until a key arrives. A KVM tool's direct controls are the pilot's own hands on text and firmware screens and serve non-screen jobs (media or ISO mounting, firmware, display settings); where a decision model is configured, a fast visual loop is driven only through the decision loop. Check the KVM's status first (this machine's KVM, video and input link both), then: read the screen's own key legend, send one key or one known key path, take a fresh frame, send the next. Known key paths go in one batch; an unknown screen gets one key, then a frame. Move fast: such a screen needs no model between you and it. One milestone line per screen.
 
 **Fast visual loops are the script's.** Where the screen moves faster than the pilot can look, or the work is many quick look-and-click steps (a desktop app, a player, an ad, a long graphical wizard), queue the step as a job for the decision model and stop pressing keys yourself until that job has ended.
 
