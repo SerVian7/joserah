@@ -3,6 +3,12 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.3
+
+0.30.3 — 2026-12-14.
+
+- **Short replies** (prompt version 37). The standing instructions now settle the one contradiction in section 2: the routine steps of the asked work (a commit, a push of your own work, a backup, a note in your own folder) are done and reported, while everything else unasked is proposed first. One line for everyone, crew on or off: talk short, clear, everyday, never incomplete. When nothing needs the owner (an agent's notice with nothing new for them), the reply is a single "." with no filler and no restating; the orchestrate skill and the dispatch row ask for a warm full summary only when the reply needs the owner. A few other lines were shortened (no rule dropped) to stay inside the 15,600-byte limit.
+
 ## 0.30.2
 
 0.30.2 — 2026-12-14.
