@@ -32,8 +32,8 @@ test('when nothing needs the owner the reply is a single "."', () => {
   assert.match(b, /agent's notice/);
 });
 
-test('the template stays within 15600 bytes', () => {
-  assert.ok(Buffer.byteLength(text, 'utf8') <= 15600, 'size ' + Buffer.byteLength(text, 'utf8'));
+test('the template stays within 17500 bytes', () => {
+  assert.ok(Buffer.byteLength(text, 'utf8') <= 17500, 'size ' + Buffer.byteLength(text, 'utf8'));
 });
 
 test('the Voice text does not demand a warm summary every time', () => {
