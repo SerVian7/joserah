@@ -3,6 +3,15 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.8
+
+0.30.8 — 2026-12-14.
+
+- **The pilot drives the screen itself** (owner, 2026-12-14: "Sonnet daha iyi çalıştı karar modelinden ... karar modelini beta'da bırakalım ... İsteyen açsın"). On a live run the supervising agent working the screen key by key beat the fast decision model, so that is now the default for every screen: look, read, one action, check on a fresh screenshot. The `pilot` skill is generic again, with no tool or device names outside the beta part.
+- **The decision model is an opt-in beta, off by default.** One setting turns it on: `"pilot": {"decisionModel": true}` in `.joserah/config.json` (README, "Config keys"). Absent or anything else is off; the pilot then never queues a job for it, and a screen tool that has a decision loop should refuse one in one line. With the setting on, the pilot may hand fast visual loops to it and still drives any screen itself. Orchestrate, Lead and Sentry no longer describe the decision model as the default.
+- **Rules the pilot keeps, whoever drives:** one pilot per machine; no screen sits over 30 to 60 seconds, a stall is acted on, never waited out; every step is logged only after a fresh screenshot confirms it.
+- **Install checklist:** before an OS install the pilot reads the BIOS first and sets Secure Boot off for the install and back on after it, with boot priority, power back after an outage and remote-management settings; restart, never shut down.
+
 ## 0.30.7
 
 0.30.7 — 2026-12-14.
