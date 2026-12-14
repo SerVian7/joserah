@@ -93,6 +93,8 @@ note for the current number is missing — three numbers that were all forgotten
 together agree with each other perfectly, so the note is the part that cannot
 be satisfied by copying.
 
+Prompt fixes collect and ship once a day, or when the owner says "release now"; a single fix never gets a release of its own.
+
 The prompt's version (`templates/AGENTS.md`, line 1) is separate and bumps only
 when that file's text changes; see above. A release that changes only the
 prompt reaches workspaces through `/joserah:update`; one that changes code
