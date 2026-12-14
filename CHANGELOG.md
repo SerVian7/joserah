@@ -3,6 +3,12 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.4
+
+0.30.4 — 2026-12-14.
+
+- **Thirteen repeated failures, each placed where it belongs** (prompt version 38; the owner: "TEKRAR!"). The standing instructions now say: read the live state and the newest record before saying anything about a machine (a record is history); never state a cause as fact without a reading, say "unknown"; every command that might wait runs with a timeout; replies answer first, in a few lines, with no lists or recap unless asked. The screen role (Sentry) gets the screen rules: read a menu that already holds the answer, never send a key, reset or power action without seeing the screen and saying it first, clear stale jobs and run one job at a time on a screen, a supervisor sets the decision model's goals and never reads big outputs, an owner update to a running job goes to its supervisor, check which browser and machine a debug port reaches and open browsers only in dev mode. The 1Password secrets skill gains: credentials come from the password manager and are corrected in the existing record, and a rejected password is never re-sent (a second password prompt may be the confirm box). A few other lines of the standing instructions were shortened (no rule dropped) to stay inside the 15,600-byte limit.
+
 ## 0.30.3
 
 0.30.3 — 2026-12-14.
