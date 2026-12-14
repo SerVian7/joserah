@@ -1340,7 +1340,7 @@ test('crew absent: the Voice line, as for true (owner, 2026-11-23)', (t) => {
   assert.ok(!('crew' in JSON.parse(fs.readFileSync(path.join(dir, '.joserah', 'config.json'), 'utf8'))));
   const ctx = JSON.parse(runHook('session-start.js', dir).stdout).hookSpecificOutput.additionalContext;
   assert.match(ctx, /Crew: on — you only talk/);
-  assert.match(ctx, /own records[^.]*at once yourself[^.]*never ask \"shall I read[^.]*; you may start a researcher yourself and relay its line, never do web research, and blocking work goes to an agent/);
+  assert.match(ctx, /own records[^.]*at once yourself[^.]*never ask \"shall I read[^.]*; you may start a researcher yourself when no Lead holds that topic and relay its line; while a job is with Lead, corrections go to Lead only, you start no agent for it and stop no worker; never do web research, and blocking work goes to an agent/);
 });
 test('crew off (false, disabled): no Voice line, the worker line as before, the developer-mode off line stays', (t) => {
   const dir = path.join(tmpdir(t), 'ws');

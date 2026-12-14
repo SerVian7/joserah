@@ -3,6 +3,18 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.9
+
+0.30.9 — 2026-12-14.
+
+- **Order or talk is decided first** (prompt version 42; the owner: "AJAN BAŞLAT DEMEDİM TARTIŞALIM"). One gate opens the standing instructions: an order is an imperative or his yes to a proposal; a statement, question, complaint or "we need to…" is talk and starts nothing. Inside an order every step through commit, push, release and install is done without asking; rule 8.2 still holds for deleting, overwriting or a live system. The rule, counter-rule and exception it replaces are gone, and a turn ends when the answer is given.
+- **One channel per job.** Crew workers take orders from Lead only; while a job is with Lead, corrections go to Lead and the main session starts no agent of its own for it and stops no worker. The hook no longer nudges the main session to open a reader agent at its second lookup.
+- **Progress at every step.** Lead's worker brief no longer forbids progress: every worker and Lead append a time-stamped line to their `.progress` file at every step, with no progress messages to anyone.
+- **Principles load in full.** The generated `CLAUDE.md` imports `.joserah/principles.md`, so the session hook no longer appends it last and cuts it. Run `/joserah:update` (it runs the migration) to refresh `CLAUDE.md`; doctor flags the old one.
+- **A correction is matched to a principle first.** A repeat becomes a dated quote under the principle it breaks and one "failed again" note, never a new rule; a machine or project fact goes to its page, not to the rules.
+- **Contradiction tests instead of a byte cap.** The prompt test checks that no file holds both sides of a known contradiction; words are no longer cut to fit a number.
+- **Doctor flags machine-absolute paths** in hook and status-line commands of `.claude/settings*.json`.
+
 ## 0.30.8
 
 0.30.8 — 2026-12-14.
