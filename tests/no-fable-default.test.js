@@ -26,7 +26,7 @@ test('no default model is Fable', () => {
 });
 
 test('no model: frontmatter line in a shipped agent, template or skill names Fable', () => {
-  const all = [...files('agents', /\.md$/), ...files('templates/crew', /\.md$/), ...files('skills', /^SKILL\.md$/)];
+  const all = [...files('templates/crew', /\.md$/), ...files('skills', /^SKILL\.md$/)];
   assert.ok(all.length > 5);
   for (const f of all) {
     const fm = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---/);

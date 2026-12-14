@@ -168,7 +168,7 @@ const principles = viaClaudeMd.has('.joserah/principles.md') ? '' : principlesBl
 if (principles) parts.push(principles);
 // First, ahead of the budget cut, so a cut can never take it; the budget
 // shrinks by its length.
-// 0.17.0 (owner, 2026-10-01): delegation may nest — a Manager opens workers
+// 0.17.0 (owner, 2026-10-01): delegation may nest — a worker opens workers
 // and they may open their own — so the line names the rules, never "do not delegate".
 // 0.18.0, crew on: the result lives in a log, not in the reply — a completion
 // notice may land in another conversation than the launcher's (spec "Message
