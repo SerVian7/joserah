@@ -319,13 +319,13 @@ test('orchestrate: every Tracker job names its project group and never repeats i
 test('orchestrate states the planning rule once; AGENTS.md and the crew definitions point to it', () => {
   const read = (...p) => fs.readFileSync(path.join(PLUGIN_ROOT, ...p), 'utf8').replace(/\s+/g, ' ');
   const skill = read('skills', 'orchestrate', 'SKILL.md');
-  assert.match(skill, /Lead opens the Architect whenever a plan is needed or must change/);
+  assert.match(skill, /opens the Architect only for a real plan \(needed or changed\)/);
   assert.match(skill, /the Architect plans and stops/);
   assert.match(skill, /Lead runs the phases/);
   assert.doesNotMatch(skill, /big jobs only/, 'the old Architect scope');
-  assert.strictEqual(skill.split('whenever a plan is needed or must change').length - 1, 1, 'stated once');
+  assert.strictEqual(skill.split('only for a real plan (needed or changed)').length - 1, 1, 'stated once');
   const row = read('templates', 'AGENTS.md').split('| ').find((l) => l.includes('`orchestrate` —'));
-  assert.match(row, /opens the Architect whenever a plan is needed or must change/);
+  assert.match(row, /the Architect only for a real plan, never to understand a situation/);
   const lead = read('templates', 'crew', 'lead.md');
   assert.match(lead, /orchestrate skill, "Crew"/);
   assert.doesNotMatch(lead, /big jobs only/);
@@ -442,7 +442,7 @@ test('orchestrate: the Crew table says Voice\'s default, Builder\'s tier, Sentry
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
   const row = (name) => text.split('\n').find((l) => l.startsWith(`| **${name}`));
   assert.match(row('Voice'), /`sonnet` where the user chose no model/);
-  assert.match(row('Voice'), /own records \(files, notes, journal, shared memory\) it reads at once itself.*only long multi-step research goes to one cheap reader agent.*relays its line/);
+  assert.match(row('Voice'), /own records \(files, notes, journal, shared memory\) it reads at once itself.*may start a researcher itself.*relays its line/);
   assert.match(row('Builder'), /\| medium \|$/);
   assert.match(row('Sentry'), /screen/i);
   assert.match(row('Sentry'), /KVM/);

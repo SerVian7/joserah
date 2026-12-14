@@ -73,7 +73,7 @@ test('0.30.0: the Voice line carries the three tiers, the not-a-work-order rule 
   assert.match(out, /own records[^.]*at once yourself[^.]*never ask "shall I read/i);
   assert.match(out, /never[^.]*reader agent/i);
   assert.match(out, /live remote system[^.]*after the owner's yes/i);
-  assert.match(out, /long multi-step research goes to the crew/i);
+  assert.match(out, /you may start a researcher yourself[^.]*never do web research[^.]*blocking work goes to an agent/i);
   assert.match(out, /remark, comment or thought aloud is not a work order/i);
   assert.match(out, /explicit order/i);
   assert.match(out, /short and casual[^.]*no lists or headings[^.]*no recap/i);
