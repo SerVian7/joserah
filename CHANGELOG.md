@@ -3,6 +3,12 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.1
+
+0.30.1 — 2026-12-14.
+
+- **The crew is sized to the job, not mandatory every time** (prompt version 35). The always-Lead and always-Architect wording is replaced by short proportional lines in the standing instructions, the orchestrate skill, Lead's role text and the Voice briefing line: a single Lead or a single Scout can do a job; the Architect is opened only for a real plan, never to understand a situation (a quick look comes first). The talking session may start a researcher itself, never does web research itself, hands anything that would block it to an agent, and never invents what it does not know: it says what fits, with no fixed phrase.
+
 ## 0.30.0
 
 0.30.0 — 2026-12-14.
