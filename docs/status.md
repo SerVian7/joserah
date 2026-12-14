@@ -5,7 +5,7 @@ type: status
 
 # Joserah — status
 
-Last change: pending · 2026-12-14 · release 0.30.1: proportional dispatch (single Lead or Scout enough, Architect only for a real plan, Voice rules)
+Last change: 53dc7be · 2026-12-14 12:13 +0000 · release 0.30.1: proportional dispatch (single Lead or Scout enough, Architect only for a real plan, Voice rules)
 
 - Released: 0.30.1 on main, 1090 tests (`node --test tests/*.test.js`): 1083 pass, 0 fail, 7 skipped (3 Windows-only, 4 need Edge/Chrome at their Windows paths); the crew is sized to the job, prompt version 35. Before: 0.30.0 on main, 1085 tests: 1078 pass, 0 fail, 7 skipped (3 Windows-only, 4 need Edge/Chrome at their Windows paths). The briefing is fitted, not cut (budget 9,400), recent corrections reach the next session, the Voice role reads records itself, feedback issues #2-#14 answered. Before: 0.29.1 on main, 1063 tests (`node --test tests/*.test.js`): 1056 pass, 0 fail, 7 skipped (3 Windows-only, 4 need Edge/Chrome at their Windows paths). 0.29.0 shipped with 7 failing on Linux; fixed in 0.29.1. Earlier: 0.29.0, 1063 tests.
 - Ready, not merged: 0.25.0 on branch `feat/swe-records` (from main 0.24.0), 1020 tests: 1017 pass, the same 3 doctor tests fail (also on 1f9d808, main). The sweep reads a content ledger (`tools/sweep-scope.js`) and makes records ([CHANGELOG.md](../CHANGELOG.md)).
