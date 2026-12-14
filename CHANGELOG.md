@@ -3,6 +3,12 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.2
+
+0.30.2 — 2026-12-14.
+
+- **Unasked actions are proposed first** (prompt version 36). The standing instructions carry the owner's rule next to "Do the right thing": anything the assistant would do that the owner did not ask for is first proposed, with what it gives. If it was already done and the owner objects, the assistant says it should have been proposed, says concretely what it gives, and leaves it in place until the owner accepts or rejects it; it never undoes it on its own and never answers with a bare apology. A few other lines of the standing instructions were shortened (no rule dropped) to stay inside the 15,600-byte limit.
+
 ## 0.30.1
 
 0.30.1 — 2026-12-14.
