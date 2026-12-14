@@ -21,6 +21,20 @@ const { crewOn } = require('./lib/brief-parts');
 const EVERY = 3;
 const LOOKUP = new Set(['Read', 'Grep', 'Glob', 'Bash', 'WebFetch', 'WebSearch']);
 
+// Reading what is on record is Voice's own (owner, 2026-12-14): a markdown file, or a search inside the
+// workspace's notes, never counts toward the reader nudge.
+function readsRecord(input, ws) {
+  const ti = input.tool_input || {};
+  const p = String(ti.file_path || ti.path || '').replace(/\\/g, '/');
+  if (!p) return false;
+  if (input.tool_name === 'Read') return /\.md$/i.test(p);
+  if (input.tool_name === 'Grep' || input.tool_name === 'Glob') {
+    const notes = String(ws || '').replace(/\\/g, '/').replace(/\/$/, '') + '/.joserah';
+    return p === notes || p.startsWith(notes + '/');
+  }
+  return false;
+}
+
 // Same idle-timer read as the other hooks: stdin is not always closed.
 function readStdin(idleMs = 1000) {
   return new Promise((resolve) => {
@@ -48,7 +62,8 @@ function readStdin(idleMs = 1000) {
     // The file holds "<n> <lookups>"; the lookups count stops at 3 once nudged.
     let lookups = parseInt(raw.split(' ')[1], 10) || 0;
     let reader = false;
-    if (LOOKUP.has(input.tool_name) && lookups < 3 && crewOn(readConfig(findWorkspace(process.cwd())))) {
+    const ws = findWorkspace(process.cwd());
+    if (LOOKUP.has(input.tool_name) && !readsRecord(input, ws) && lookups < 3 && crewOn(readConfig(ws))) {
       lookups += 1;
       if (lookups === 2) { reader = true; lookups = 3; }
     }
