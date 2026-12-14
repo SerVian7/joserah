@@ -17,8 +17,8 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { findWorkspace, readConfig, stubText, isStub, sweepDue } = require('./lib/workspace');
-const { withinBudget } = require('./lib/standing-context');
-const { readText, pad, isoDate, firstNOpenTasks, dateLines, tasksBlock, journalBlock, learnedBlock } = require('./lib/brief-parts');
+const { withinBudget, shrinkText, MAX_HOOK_CHARS } = require('./lib/standing-context');
+const { readText, pad, isoDate, firstNOpenTasks, dateLines, tasksBlock, journalBlock, correctionsBlock, learnedBlock } = require('./lib/brief-parts');
 
 const ROOT = findWorkspace(process.cwd());
 if (!ROOT) process.exit(0);
@@ -325,20 +325,43 @@ const parts = dateLines(ROOT, cfg, now);
 const tasks = tasksBlock(ROOT);
 if (tasks) parts.push(tasks);
 
-const journal = journalBlock(ROOT, today);
-if (journal) parts.push(journal);
+// 0.30.0: learning without a sweep — the newest learned.md rule lines, ahead of the journal and the notices.
+const corrections = correctionsBlock(ROOT);
+if (corrections) parts.push(corrections);
+
+const journalIdx = parts.length;
+let journalTail = 1500;
+const journal = journalBlock(ROOT, today, journalTail);
+if (journal) parts.push(journal); else parts.push('');
 
 // 0.13.4: ahead of the learnings. The budget cut takes the end, and these are
 // the lines that exist to be acted on; the learnings are always on file.
-if (staleness) parts.push('\n' + staleness);
-if (sweep) parts.push('\n' + sweep);
+const noticeIdx = [];
+if (staleness) { noticeIdx.push(parts.length); parts.push('\n' + staleness); }
+if (sweep) { noticeIdx.push(parts.length); parts.push('\n' + sweep); }
 
-for (const line of updateLines(cfg, now)) parts.push('\n' + line);
+for (const line of updateLines(cfg, now)) { noticeIdx.push(parts.length); parts.push('\n' + line); }
 
-for (const block of memoryBlocks(cfg, now)) parts.push('\n' + block);
+for (const block of memoryBlocks(cfg, now)) { noticeIdx.push(parts.length); parts.push('\n' + block); }
 
 const learned = learnedBlock(ROOT);
+const learnedIdx = parts.length;
 if (learned) parts.push(learned);
+
+// 0.30.0: over budget, the journal excerpt shrinks first, then the long notices, then the full learnings go; the
+// corrections and the date/task lines stay.
+{
+  const size = () => parts.join('\n').length;
+  for (const tail of [800, 300, 0]) {
+    if (size() <= MAX_HOOK_CHARS || !journal) break;
+    parts[journalIdx] = journalBlock(ROOT, today, tail);
+  }
+  for (const i of noticeIdx) {
+    if (size() <= MAX_HOOK_CHARS) break;
+    parts[i] = '\n' + shrinkText(parts[i].trim(), 400, 'a notice');
+  }
+  if (learned && size() > MAX_HOOK_CHARS) parts[learnedIdx] = '';
+}
 
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {

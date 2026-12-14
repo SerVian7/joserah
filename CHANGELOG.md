@@ -3,6 +3,16 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.0
+
+0.30.0 — 2026-12-14.
+
+- **The session briefing is never cut where it matters.** Identity, `principles.md` and `directives.md` always arrive whole. Over the budget, the shipped role text, the `agent.md` overlay, the journal excerpt and long notices are shortened first, each saying what was left out; the end-cut stays only as a last resort. The per-hook budget moves from 8,000 to 9,400 characters (the harness's cliff is 10,000), and the journal excerpt's own note now reads `[shortened]`, so `[cut]` only ever means rules were lost. A directives file over 5,000 characters still arrives whole only through the root `CLAUDE.md` import (a session started in a subfolder gets it cut and says so). (Real case: 8063 of 8000 characters cut 539 characters of the directives and left the principles ending at a heading.)
+- **Learning without a sweep.** The newest `learned.md` entries whose rule is not yet in `principles.md` reach the next session's briefing directly as a short "Recent corrections" part, ahead of the journal. A rule written today is in force tomorrow, no sweep needed.
+- **The talking session reads the workspace's own records at once.** Files, notes, journal and shared memory are read by the main session itself: never "shall I read?", never a reader agent. A live remote system is read after the owner's yes; only long multi-step research goes to the crew. A remark or comment is not a work order. Replies are short and casual, in the owner's register, with no lists or headings for a simple answer. (Issue #2)
+- **Light guidance lines from the feedback issues #3 to #14 and two faults** (prompt version 34): a message leaving the workspace is shown in full and sent after the owner's yes; a sentence an update contradicts is struck in the same edit; a customer-facing fault rules out our own sources first; "it used to work differently" starts with a diff of configurations; owner words are taken as said; a hook reminder never outranks a recorded owner preference; Lead is the one writer of `learned.md`. Crew files: an upgrade reads the installed product's identity first, a guard on a known risk warns and checks rather than stops, a solved situation is not re-solved mid-machine. Orchestrate: a call that may raise an approval prompt goes to a helper, a helper is installed with a start-at-login entry, state sentences carry their read time, approvals are asked once. The vault skill lists every record before writing.
+- **Two optional switches for the report-freshness reminder** (`.joserah/config.json`, both absent by default, which changes nothing): `"reportFresh": "off"` silences only that reminder; `"reportFresh": "sources"` counts a changed file only when the report's text names it.
+
 ## 0.29.1
 
 0.29.1 — 2026-12-12.

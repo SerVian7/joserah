@@ -75,7 +75,7 @@ function identityLines(cfg, WORKER) {
   const CREW_ON = crewOn(cfg);
   if (!WORKER && CREW_ON) {
     const tracker = cfg.dailyTracker !== false ? ' The Daily Tracker is yours: job files, with job:<slug> in each Agent description.' : '';
-    who.push('Crew: on — you only talk; a one-step lookup (one file, one value) you do yourself; multi-step searching goes to a reader agent whose line you relay; what the owner tells, comments on or gives feedback about is not a work order, you talk it through and record it; work the owner asks for goes to Lead (opened at the first job, resumed by message after).' + tracker + ' A worker\'s completion notice goes to Lead verbatim; it is done when Lead says so. How: the orchestrate skill.');
+    who.push('Crew: on — you only talk. Three tiers: this workspace\'s own records (files, notes, shared memory) you read at once yourself — never ask "shall I read?", never hand them to a reader agent; a live remote system (server, mail, account) you read after the owner\'s yes; only long multi-step research goes to the crew, a reader agent whose line you relay. A remark, comment or thought aloud is not a work order: talk it through and record it; Lead and work start only on an explicit order (Lead opened at the first job, resumed by message after). Replies short and casual, in the owner\'s register: a few lines, no lists or headings for a simple answer, no recap.' + tracker + ' A worker\'s completion notice goes to Lead verbatim; it is done when Lead says so. How: the orchestrate skill.');
   }
   // Developer mode decides only whether the owner SEES the crew (owner, 2026-10-05:
   // "like a dev mode"). Off — the default, crew on or off — no agent talk at all.
@@ -113,17 +113,17 @@ function weekday(d) {
 // the budget. Its head (title and Top of mind) and its newest lines are what a
 // session needs; the middle is announced, never dropped silently.
 const JOURNAL_TAIL_CHARS = 1500;
-function cappedJournal(text) {
+function cappedJournal(text, tailChars = JOURNAL_TAIL_CHARS) {
   // The head ends where the section after "Top of mind" begins; a head that
   // is itself huge shrinks to the title line.
   const second = text.indexOf('\n## ', text.indexOf('## ') + 1);
   let headEnd = second === -1 ? 0 : second + 1;
-  if (!headEnd || headEnd > JOURNAL_TAIL_CHARS) headEnd = text.indexOf('\n') + 1;
-  if (text.length - headEnd <= JOURNAL_TAIL_CHARS) return text;
+  if (!headEnd || headEnd > tailChars) headEnd = text.indexOf('\n') + 1;
+  if (text.length - headEnd <= tailChars) return text;
   // The tail starts on a line boundary, so no entry arrives cut mid-line.
-  const from = text.length - JOURNAL_TAIL_CHARS;
+  const from = text.length - tailChars;
   const tailStart = text.indexOf('\n', from - 1) + 1 || from;
-  return `${text.slice(0, headEnd)}\n[cut] ${tailStart - headEnd} character(s) of today's journal omitted here; ` +
+  return `${text.slice(0, headEnd)}\n[shortened] ${tailStart - headEnd} character(s) of today's journal omitted here; ` +
     `open the file for them.\n\n${text.slice(tailStart)}`;
 }
 
@@ -178,6 +178,11 @@ function firstNOpenTasks(p, maxChars, now) {
 }
 
 function lastLearnedEntries(p, n, indexChars) {
+  const newestFirst = learnedNewestFirst(p);
+  return formatLearned(newestFirst, n, indexChars);
+}
+
+function learnedNewestFirst(p) {
   // An entry is a `## ` section, or a dated `### ` one: a file consolidated by
   // subject keeps `### YYYY-MM-DD — …` entries under `## <Subject>`, and read at
   // level 2 only it gave every session zero learnings. An undated `### ` line
@@ -212,6 +217,10 @@ function lastLearnedEntries(p, n, indexChars) {
   const newestFirst = dated
     .map((d, i) => ({ ...d, i }))
     .sort((a, b) => (a.date === b.date ? a.i - b.i : (a.date < b.date ? 1 : -1)));
+  return newestFirst;
+}
+
+function formatLearned(newestFirst, n, indexChars) {
   const full = newestFirst.slice(0, n).map((d) => d.text).join('\n\n');
   // `n` in full was itself a silent cap: a fourth rule the owner wrote down was
   // invisible to every session, and nothing said so. The rest are named — one
@@ -232,6 +241,36 @@ function lastLearnedEntries(p, n, indexChars) {
   const missing = rest.length - shown.length;
   if (missing) shown.push(`- …and ${missing} more, all in .joserah/learned.md`);
   return `${full}\n\nAlso on record, in full in .joserah/learned.md:\n${shown.join('\n')}`;
+}
+
+// 0.30.0: learning without a sweep. The newest learned.md entries' rule lines, short, so a rule written this session
+// is in the next briefing even though no sweep has moved it into principles.md yet. An entry whose rule already
+// stands in principles.md is skipped (it is in force there). Ahead of the journal in the brief, so a cut takes the
+// journal first.
+const CORRECTIONS_N = 5;
+const CORRECTION_CHARS = 200;
+function ruleLine(entry) {
+  const lines = entry.split('\n');
+  const heading = lines[0].replace(/^#{2,3}\s+/, '').trim();
+  const body = lines.slice(1).map((l) => l.trim()).filter(Boolean);
+  const rule = body.find((l) => /^\*\*Rule\*\*/i.test(l)) || ''; // an entry with no Rule line is named by its heading only
+  const text = rule.replace(/^\*\*Rule\*\*:?\s*/i, '').replace(/\s+/g, ' ').trim();
+  return { heading, text };
+}
+function correctionsBlock(root) {
+  const principles = readText(path.join(root, '.joserah', 'principles.md')).replace(/\s+/g, ' ');
+  const out = [];
+  for (const e of learnedNewestFirst(path.join(root, '.joserah', 'learned.md'))) {
+    if (out.length >= CORRECTIONS_N) break;
+    const { heading, text } = ruleLine(e.text);
+    const rule = text || heading;
+    if (!rule) continue;
+    const probe = rule.slice(0, 60);
+    if (principles && (principles.includes(probe) || principles.includes(heading))) continue;
+    const short = rule.length > CORRECTION_CHARS ? rule.slice(0, CORRECTION_CHARS - 1).trimEnd() + '…' : rule;
+    out.push(`- ${e.date} ${heading.replace(/^\d{4}-\d{2}-\d{2}\s*[—-]?\s*/, '')}: ${short}`);
+  }
+  return out.length ? '\n### Recent corrections (.joserah/learned.md, newest first; not yet in principles.md)\n' + out.join('\n') : '';
 }
 
 // 2026-12-09: the loaded plugin's root and version, so the session answers "which Joserah?" with no lookup.
@@ -262,10 +301,10 @@ function tasksBlock(root, now = new Date()) {
   return tasks.length ? '\n### Current focus (.joserah/desk/tasks/now.md)\n' + tasks.join('\n') : '';
 }
 
-function journalBlock(root, today) {
+function journalBlock(root, today, tailChars) {
   const dailyText = readText(path.join(root, '.joserah', 'desk', 'daily', today.slice(0, 4), `${today}.md`));
   if (!dailyText.trim() || isStub(dailyText, today)) return '';
-  return `\n### Today's journal (.joserah/desk/daily/${today.slice(0, 4)}/${today}.md)\n${cappedJournal(dailyText)}`;
+  return `\n### Today's journal (.joserah/desk/daily/${today.slice(0, 4)}/${today}.md)\n${cappedJournal(dailyText, tailChars)}`;
 }
 
 // 2026-11-25 (owner): the distilled rules, kept in .joserah/principles.md. A standing layer like the directives: only
@@ -314,5 +353,5 @@ function nowParts(root, now) {
 
 module.exports = {
   crewOn, identityLines, readText, pad, isoDate, weekday, cappedJournal, firstNOpenTasks, lastLearnedEntries,
-  dateLines, tasksBlock, journalBlock, principlesBlock, learnedBlock, standingParts, nowParts,
+  dateLines, tasksBlock, journalBlock, correctionsBlock, principlesBlock, learnedBlock, standingParts, nowParts,
 };

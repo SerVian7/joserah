@@ -726,11 +726,14 @@ function overlongWorkspace(t) {
     'a filler line long enough to matter, repeated.\n'.repeat(500));
   fs.writeFileSync(path.join(dir, 'JOSERAH-ROLE.md'),
     '# role\n\n' + 'a filler line in the role file, repeated.\n'.repeat(500));
+  // 0.30.0: the role text and the overlay now shrink to fit, so only layers that never shrink can still overflow.
+  fs.writeFileSync(path.join(dir, '.joserah', 'principles.md'),
+    '# Principles\n\n' + Array.from({ length: 80 }, (_, i) => `## P${i} rule\nRule: a principle line long enough to matter, repeated.\n`).join('\n'));
   return dir;
 }
 
 test('the budget leaves real headroom under the harness cut', () => {
-  assert.ok(MAX_HOOK_CHARS <= 8000, 'the harness replaces any hook command output over 10,000 characters');
+  assert.ok(MAX_HOOK_CHARS <= 9500, 'the harness replaces any hook command output over 10,000 characters');
   assert.ok(MAX_HOOK_CHARS >= 6000, 'a budget this low would cut ordinary workspaces');
 });
 
@@ -985,7 +988,7 @@ test('today\'s journal is capped: its head and its tail arrive, the middle is an
   assert.match(ctx, /JOURNAL-HEAD-MARKER/, 'heading and Top of mind stay');
   assert.match(ctx, /JOURNAL-TAIL-MARKER/, 'the newest lines stay');
   assert.doesNotMatch(ctx, /MIDDLE-MARKER/, 'the middle is cut');
-  assert.match(ctx, /\[cut\] \d+ character\(s\) of today's journal/);
+  assert.match(ctx, /\[shortened\] \d+ character\(s\) of today's journal/);
   assert.ok(ctx.length < 4500, `the journal alone still fills the brief: ${ctx.length}`);
 });
 
@@ -1008,12 +1011,14 @@ test('the cut notice names what was cut, never directives.md by default', (t) =>
   const dir = hookWs(t);
   overlongBrief(dir);
   const ctx = brief(dir);
-  assert.match(ctx, /^\[cut\]/);
+  // 0.30.0: an over-long brief shrinks its journal excerpt and drops the full learnings first, so nothing is
+  // cut off the end; the end-cut (withinBudget above) stays only as the guard against the harness's own cliff.
+  assert.doesNotMatch(ctx, /^\[cut\] This session briefing was/, 'the shrinking passes make the end-cut unnecessary');
+  assert.ok(ctx.length <= MAX_HOOK_CHARS, `${ctx.length} > ${MAX_HOOK_CHARS}`);
   assert.doesNotMatch(ctx.slice(0, 600), /directives/, 'hook 2 never cuts directives.md');
-  assert.match(ctx.slice(0, 600), /learned\.md/);
 
   const standing = JSON.parse(runHook('session-start.js', overlongWorkspace(t)).stdout).hookSpecificOutput.additionalContext;
-  assert.match(standing.slice(0, 600), /directives\.md/, 'hook 1 still names its own last layer');
+  assert.match(standing.slice(0, 600), /principles\.md/, 'hook 1 still names its own last layer');
 });
 
 test('the untouched journal stub is neither briefed nor counted as a change', (t) => {
@@ -1361,7 +1366,7 @@ test('crew absent: the Voice line, as for true (owner, 2026-11-23)', (t) => {
   assert.ok(!('crew' in JSON.parse(fs.readFileSync(path.join(dir, '.joserah', 'config.json'), 'utf8'))));
   const ctx = JSON.parse(runHook('session-start.js', dir).stdout).hookSpecificOutput.additionalContext;
   assert.match(ctx, /Crew: on — you only talk/);
-  assert.match(ctx, /a one-step lookup \(one file, one value\) you do yourself; multi-step searching goes to a reader agent whose line you relay/);
+  assert.match(ctx, /own records[^.]*at once yourself[^.]*never ask \"shall I read[^.]*; only long multi-step research goes to the crew, a reader agent whose line you relay/);
 });
 test('crew off (false, disabled): no Voice line, the worker line as before, the developer-mode off line stays', (t) => {
   const dir = path.join(tmpdir(t), 'ws');

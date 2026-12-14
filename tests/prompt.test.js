@@ -119,7 +119,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, src);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), src.text);
   let cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 33);
+  assert.strictEqual(cfg.promptVersion, 34);
   assert.strictEqual(cfg.promptSha256, prompt.promptSha(src.text));
 
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), 'untouched\n');
@@ -127,7 +127,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, other, { recordOnly: true });
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), 'untouched\n');
   cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 33);
+  assert.strictEqual(cfg.promptVersion, 34);
 });
 
 // ---- refresh-prompt.js -------------------------------------------------------
@@ -262,14 +262,14 @@ test('pluginVersions reads the installed plugin and the marketplace clone, null 
 
 test('prompt v19 carries the claim-line obligations, the role default, the vault, and names no third-party skill', () => {
   const text = fs.readFileSync(TEMPLATE, 'utf8');
-  assert.strictEqual(prompt.readPromptVersion(text), 33);
+  assert.strictEqual(prompt.readPromptVersion(text), 34);
   assert.ok(text.includes('**with the crew on** (the default; off only when `crew` is false)'), '§5 (v31): the crew is on by default (owner, 2026-11-23)');
   assert.ok(text.includes('added in the same turn an agent is started, never later'), '§5 (v24): the agent-working row is added in the same turn (owner, 2026-10-02)');
   assert.ok(text.includes('A page stands on its own — assume the owner reads neither chat nor agent output'), '§5 (v24): pages stand on their own (owner, 2026-10-02)');
   assert.ok(text.includes('messages are in English, one line plus a file path'), '§5 (v33): agents talk English, one line plus a path (owner, 2026-12-09)');
   assert.ok(text.includes('learned.md · principles.md ·'), '§4 (v33): the layout names principles.md, written by sweep');
   assert.ok(text.includes('See the `handoff` skill.'), '§5 (v33): the session-end row names the handoff skill');
-  assert.match(text, /a one-lookup question it answers itself; multi-step searching goes to a reader/, '§5 (v33): one-step lookups stay with the main session (owner, 2026-12-09)');
+  assert.match(text, /own records it reads at once itself, a live remote system after the owner's yes, only long multi-step research goes to a reader/, '§5 (v34): own records read at once, a live system after a yes, only long research to a reader (owner, 2026-12-14)');
   assert.ok(text.includes('state `run`/`you`/`wait`/`plan`/`done`'), '§5 (v30): explicit Daily Tracker states');
   assert.ok(text.includes('one small JSON file per job in `.joserah/desk/jobs/`, written whole with no read first'), '§5 (v30): the Tracker is job files (owner, 2026-10-13)');
   assert.ok(text.includes('is already a `you` job file there, linked to the page where it is decided — never only in chat.'), '§2 (v20): what is left for the owner is a Daily Tracker row at once (owner, 2026-10-01)');
@@ -345,12 +345,13 @@ test('prompt v11 carries every behaviour rule the owner put in the native prompt
 // 0.9.0: 231 -> under 200 while taking nineteen rules in). Every addition is
 // defensible on its own, which is exactly how the whole gets worse. CONTRIBUTING
 // names the limit (it moved out of the prompt in v11); this test makes it true.
+// 0.30.0: byte budget 15000 -> 15600 so the owner's feedback guidance (issues #3-#14) fits.
 test('the shipped prompt stays under the line limit CONTRIBUTING sets', () => {
   const lines = fs.readFileSync(TEMPLATE, 'utf8').split(/\r?\n/);
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
   assert.ok(lines.length < 160, `templates/AGENTS.md is ${lines.length} lines; the limit is 160`);
   const bytes = fs.statSync(TEMPLATE).size;
-  assert.ok(bytes <= 15000, `templates/AGENTS.md is ${bytes} bytes; the budget is 15000 (Voice and Lead load it at every start)`);
+  assert.ok(bytes <= 15600, `templates/AGENTS.md is ${bytes} bytes; the budget is 15600 (Voice and Lead load it at every start)`);
   assert.match(fs.readFileSync(path.join(PLUGIN_ROOT, 'CONTRIBUTING.md'), 'utf8'), /under 160 lines/);
 });
 

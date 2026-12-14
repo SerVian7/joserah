@@ -29,7 +29,7 @@ const path = require('path');
 // Closed set on purpose: argv is not an event name, it only selects one.
 const EVENT = process.argv[2] === 'subagent' ? 'SubagentStart' : 'SessionStart';
 const { findWorkspace, readConfig } = require('./lib/workspace');
-const { roleBlock, directivesBlock, agentOverlayBody, withinBudget, layersViaClaudeMd, MAX_HOOK_CHARS } = require('./lib/standing-context');
+const { roleBlock, directivesBlock, agentOverlayBody, withinBudget, fitItems, layersViaClaudeMd, MAX_HOOK_CHARS } = require('./lib/standing-context');
 const { identityLines, crewOn, principlesBlock } = require('./lib/brief-parts');
 
 const ROOT = findWorkspace(process.cwd());
@@ -125,7 +125,8 @@ const parts = [];
 const viaClaudeMd = omit ? new Set() : layersViaClaudeMd(ROOT, process.cwd());
 
 const role = viaClaudeMd.has('JOSERAH-ROLE.md') ? '' : roleBlock(ROOT);
-if (role) parts.push(role.trim());
+const shrinkable = []; // 0.30.0: indexes in `parts` that may be shortened to fit
+if (role) { shrinkable.push({ idx: parts.length, source: 'JOSERAH-ROLE.md', min: 700 }); parts.push(role.trim()); }
 
 parts.push(
   '## This workspace',
@@ -155,7 +156,7 @@ parts.push(
 // two per-workspace layers and the doctor check that measures all of them —
 // still a workspace-relative read, with no path into the plugin tree.)
 const agentBody = agentOverlayBody(ROOT);
-if (agentBody) parts.push('\n## This assistant\n' + agentBody);
+if (agentBody) { shrinkable.push({ idx: parts.length, source: '.joserah/agent.md', min: 600 }); parts.push('\n## This assistant\n' + agentBody); }
 
 // Layer 5 — the owner's own standing rules. Last of the standing layers
 // because they win over every one of them, AGENTS.md included.
@@ -179,11 +180,19 @@ const workerLine = !WORKER ? ''
     : `You are a sub-agent dispatched by another session: do the task you were given and report back as text. ${BETWEEN} ${NESTING}\n\n`;
 
 const lead = workerLine + (omit ? WORKER_DIGEST : '');
+// 0.30.0: identity, directives and principles are never cut by the budget; the role text and the overlay are
+// shortened first (overlay before role), and only then does the end-cut below apply.
+{
+  const items = parts.map((text, idx) => { const s = shrinkable.find((x) => x.idx === idx); return { text, source: s && s.source, min: s && s.min }; });
+  const order = shrinkable.map((x) => x.idx).reverse();
+  const texts = fitItems(items, order, MAX_HOOK_CHARS - lead.length);
+  parts.splice(0, parts.length, ...texts);
+}
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: EVENT,
     additionalContext: lead +
-      withinBudget(parts.join('\n'), '.joserah/directives.md, the last standing layer', MAX_HOOK_CHARS - lead.length),
+      withinBudget(parts.join('\n'), principles ? '.joserah/principles.md, the last standing layer' : '.joserah/directives.md, the last standing layer', MAX_HOOK_CHARS - lead.length),
   },
 }));
 process.stdin.destroy();

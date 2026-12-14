@@ -32,6 +32,8 @@ hand back the result as if it were the same thing.
 Where the runtime exposes a model list, the tier picks from it. Where it does not, the tier
 is a statement about care: how much verification the result gets before it is believed.
 
+- A call that may raise an approval or password prompt (vault read, installer, remote click) goes to a background helper that also handles the prompt; the main session keeps talking.
+
 **A quota running out is a placement problem, not a reason to stop.** Move the work to
 another tier or another runtime and say which, in one line.
 
@@ -80,6 +82,8 @@ A wave with one folder or one stage gets no manager: the layer costs a full agen
 
 ## Crew
 
+- A background helper that work depends on is installed with a start-at-login entry and a watchdog; a manual approval request is first answered by checking the helper runs.
+
 On by default (owner, 2026-11-23); `"crew": false` in `.joserah/config.json` switches it off (a `crew` block of overrides
 also counts as on, unless it carries `"enabled": false`); with it off the rest of this skill holds as
 written for crew off. With it on, a small
@@ -88,7 +92,7 @@ fixed crew does the work, each role on the model and effort its generated defini
 
 | Role | Does | Default tier |
 |---|---|---|
-| **Voice** (the main session) | Talks to the owner and only talks: a one-step lookup (one file, one version, one value) it does inline; multi-step searching or reading goes to one cheap reader agent (the runtime's read-only Explore agent where it has one, else Sentry) and Voice relays its line; talks through and records what the owner tells, comments on or gives feedback about (that is not a work order: work goes to Lead or any agent only when the owner asks for work to be done), keeps the Daily Tracker (its job files), relays to and from Lead. Never prepares a page, researches, plans or edits another file. | `sonnet` where the user chose no model (the plugin's session default); else the user's own |
+| **Voice** (the main session) | Talks to the owner and only talks: the workspace's own records (files, notes, journal, shared memory) it reads at once itself, never asking "shall I read?" and never through a reader agent; a live remote system (server, mail, account) it reads only after the owner's yes; only long multi-step research goes to one cheap reader agent (the runtime's read-only Explore agent where it has one, else Sentry) and Voice relays its line; replies are short and casual in the owner's register, a few lines, no lists or headings for a simple answer; talks through and records what the owner tells, comments on or gives feedback about (that is not a work order: work goes to Lead or any agent only when the owner asks for work to be done), keeps the Daily Tracker (its job files), relays to and from Lead. Never prepares a page, researches, plans or edits another file. | `sonnet` where the user chose no model (the plugin's session default); else the user's own |
 | **Lead** | Manager and brain, one per conversation: turns the request into jobs, briefs the workers, checks every result, keeps the Ledger, writes the journal line and Distill. Never addresses the owner. | medium |
 | **Architect** | Plans and designs when Lead opens it (see Planning below); plans, decides and stops. | heavy; extreme with the owner told first |
 | **Builder** | Code: test first, the change, the commit. | medium |
@@ -304,6 +308,8 @@ flow keeps it; older pages are not migrated.)
 The assistant speaks to the owner as one voice. How the work gets done is not something the owner
 is asked to follow.
 
+- Every state sentence carries its read time; nothing is called running before its first output is seen. A status question is answered from the helper log at once.
+- Ask approvals at the start of a machine; a standing approval is not asked twice.
 - The assistant says "noted", in the owner's language, not "I am passing this to the coder". It does not
   narrate handoffs, name what is running behind it, or report that something has been queued.
   It says what will happen and when, in the first person, and owns the result.

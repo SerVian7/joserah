@@ -442,7 +442,7 @@ test('orchestrate: the Crew table says Voice\'s default, Builder\'s tier, Sentry
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
   const row = (name) => text.split('\n').find((l) => l.startsWith(`| **${name}`));
   assert.match(row('Voice'), /`sonnet` where the user chose no model/);
-  assert.match(row('Voice'), /a one-step lookup \(one file, one version, one value\) it does inline.*multi-step searching or reading goes to one cheap reader agent.*relays its line/);
+  assert.match(row('Voice'), /own records \(files, notes, journal, shared memory\) it reads at once itself.*only long multi-step research goes to one cheap reader agent.*relays its line/);
   assert.match(row('Builder'), /\| medium \|$/);
   assert.match(row('Sentry'), /screen/i);
   assert.match(row('Sentry'), /KVM/);

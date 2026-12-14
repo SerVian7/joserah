@@ -48,11 +48,12 @@ const WARN_TOTAL_CHARS = 25000;
 // as `M9n=1e4` / `$De=2000`. Measured across 25 sessions on CLI 2.1.269-2.1.273:
 // this plugin's SessionStart hook produced 10,140-16,417 characters and 2,263
 // arrived, every time, for about a week; no directive of any workspace reached a
-// session in that period. 8,000 leaves 2,000 characters of headroom under the
-// cliff on purpose: one live workspace measured its whole briefing at 9,750
-// characters, and a budget set just under 10,000 would be crossed by two more
-// lines of the owner's own rules and would need a release to move.
-const MAX_HOOK_CHARS = 8000;
+// session in that period. 8,000 left 2,000 characters of headroom under the
+// cliff on purpose; 0.30.0 moved it to 9,400 (600 under) because a root session's briefing, identity plus the
+// owner's principles alone, measured 8,367 and the owner's rules must arrive whole: what may give way first
+// (the shipped role text, the overlay, the journal, notices) is shortened by fitItems() and the session-brief
+// pass long before this end-cut, which stays as the guard against the cliff itself.
+const MAX_HOOK_CHARS = 9400;
 
 // Reserved at the FRONT of the output for the notice below. A warning printed
 // after the text it warns about is discarded together with it — that is exactly
@@ -124,6 +125,32 @@ function withinBudget(text, what, budget = MAX_HOOK_CHARS) {
     `budget: ${text.length - kept.length} character(s) were dropped from the end and are missing ` +
     `below, from ${what}. Open it yourself before relying on it, and tell the owner the session ` +
     'briefing has outgrown its budget.\n\n' + kept;
+}
+
+// 0.30.0: what may be shortened so the layers that must never be cut can fit. Identity, the directives and the
+// principles are the owner's rules and arrive whole; the shipped role text, the overlay, the journal excerpt and long
+// notices give way first. The shortened text says so on its last line, never silently.
+function shrinkText(text, max, source) {
+  if (text.length <= max) return text;
+  const room = text.slice(0, max);
+  const lastBreak = room.lastIndexOf('\n');
+  const kept = lastBreak > max / 2 ? room.slice(0, lastBreak) : room;
+  return `${kept}\n[shortened] ${source}: ${text.length - kept.length} character(s) left out to fit the briefing; open the file for them.`;
+}
+
+// `items`: [{ text, source, min }] in output order; an item with a numeric `min` may be shortened to it. `order` lists
+// the indexes to shorten, first to last, until the whole fits `budget`. Returns the items' texts, same order.
+function fitItems(items, order, budget, joinLen = 1) {
+  const texts = items.map((i) => i.text);
+  const total = () => texts.reduce((n, t) => n + t.length + joinLen, 0);
+  for (const idx of order) {
+    if (total() <= budget) break;
+    const it = items[idx];
+    if (it.min == null) continue;
+    const over = total() - budget;
+    texts[idx] = shrinkText(texts[idx], Math.max(it.min, texts[idx].length - over - 140), it.source);
+  }
+  return texts;
 }
 
 // One standing layer, built the way every other block in the session-start
@@ -234,6 +261,6 @@ function installClaudeMd(root, { dryRun = false } = {}) {
 
 module.exports = {
   AGENT_OVERLAY_MARKER, MAX_LAYER_CHARS, WARN_TOTAL_CHARS, MAX_HOOK_CHARS, NOTICE_RESERVE,
-  carriesRules, roleBlock, directivesBlock, agentOverlayBody, standingContextSize, withinBudget,
+  carriesRules, shrinkText, fitItems, roleBlock, directivesBlock, agentOverlayBody, standingContextSize, withinBudget,
   CLAUDE_MD, CLAUDE_MD_MARKER, CLAUDE_MD_IMPORTS, claudeMdImports, layersViaClaudeMd, installClaudeMd,
 };

@@ -5,7 +5,8 @@
  * the turn it already held open (stop_hook_active), when nothing is new since
  * its last reminder, and on any error.
  *
- * Does nothing when config.json says `"artifacts": false`.
+ * Does nothing when config.json says `"artifacts": false` or `"reportFresh": "off"`; `"reportFresh": "sources"`
+ * counts a changed file only when the report's text names it (absent keeps the whole-repo count).
  *
  * Reads the transcript the hook is handed (main thread only): the last publish
  * of each report-like artifact (its <title>, title, description or label says
@@ -75,7 +76,8 @@ function gitChanges(root) {
 }
 
 // The stalest report: { file, title, at, n }, or null when every report is current.
-function staleReport(calls, titleOf = htmlTitle, changed = []) {
+// `mode` "sources" (config reportFresh): a changed file counts only when its name appears in the report's own text.
+function staleReport(calls, titleOf = htmlTitle, changed = [], mode = 'repo') {
   const pubs = calls.filter(isPublish);
   const titles = new Map();
   const title = (p) => { if (!titles.has(p)) titles.set(p, titleOf(p)); return titles.get(p); };
@@ -95,7 +97,15 @@ function staleReport(calls, titleOf = htmlTitle, changed = []) {
       if (EDITS.has(c.name) && (c.input.file_path || c.input.notebook_path)) files.add(key(c.input.file_path || c.input.notebook_path));
       else if (isPublish(c) && c.input.file_path !== file) files.add(key(c.input.file_path));
     }
-    for (const [p, mtime] of changed) if (mtime > at) files.add(key(p));
+    let text = null;
+    for (const [p, mtime] of changed) {
+      if (mtime <= at) continue;
+      if (mode === 'sources') {
+        if (text === null) { try { text = fs.readFileSync(file, 'utf8'); } catch { text = ''; } }
+        if (!text.includes(path.basename(p))) continue;
+      }
+      files.add(key(p));
+    }
     const n = files.size;
     if (n && (!worst || n > worst.n)) worst = { file, title: title(file), at, n };
   }
@@ -124,12 +134,14 @@ function readStdin(idleMs = 1000) {
 async function main() {
   const root = findWorkspace(process.cwd());
   if (!root) return;
-  if ((readConfig(root) || {}).artifacts === false) return; // no pages are published in this workspace
+  const cfg = readConfig(root) || {};
+  if (cfg.artifacts === false) return; // no pages are published in this workspace
+  if (cfg.reportFresh === 'off') return; // 0.30.0: only the freshness reminder is off; pages still publish
   const input = JSON.parse(await readStdin());
   if (input.stop_hook_active || input.agent_id || !input.transcript_path) return;
   const calls = toolCalls(fs.readFileSync(input.transcript_path, 'utf8'));
   if (!calls.some(isPublish)) return;
-  const stale = staleReport(calls, htmlTitle, gitChanges(root));
+  const stale = staleReport(calls, htmlTitle, gitChanges(root), cfg.reportFresh === 'sources' ? 'sources' : 'repo');
   if (!stale) return;
   // One reminder per state: the same report, publish and count stay quiet.
   const id = String(input.session_id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
