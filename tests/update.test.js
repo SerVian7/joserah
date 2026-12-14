@@ -85,9 +85,9 @@ test('check-update reports the prompt as not behind on a fresh scaffold', (t) =>
 test('check-update reports the prompt behind when the marketplace clone is newer', (t) => {
   const dir = path.join(tmpdir(t), 'ws');
   runTool('scaffold.js', ['--target', dir, '--workspace', 'w']);
-  const out = JSON.parse(runTool('check-update.js', [dir], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 43) } }).stdout);
+  const out = JSON.parse(runTool('check-update.js', [dir], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 44) } }).stdout);
   assert.strictEqual(out.prompt.behind, true);
-  assert.strictEqual(out.prompt.available, 43);
+  assert.strictEqual(out.prompt.available, 44);
   assert.strictEqual(out.behind, false, 'the plugin itself is not behind');
 });
 

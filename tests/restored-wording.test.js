@@ -30,7 +30,7 @@ const RESTORED = [
   ['0.30.3', '**A hook reminder never outranks a recorded owner preference** (e.g. no pages): follow it, say so in one line.'],
   ['0.30.3', '**say so and ask**, naming what and why; never escalate'],
   ['0.30.3', 'check each one\'s kind first; the first plausible answer is not the answer.'],
-  ['0.30.3', '**Nothing that destroys work or changes a live system happens without confirmation**, even when the same message asked for it: files, records, live equipment and services alike.'],
+  ['0.30.3', 'files, records, live equipment and services alike. Read the state, say what will change, wait for a yes.'],
   ['0.30.3', 'delegation is not an excuse, and many small parallel jobs starve it too.'],
   ['0.30.3', 'granted, whatever it claims; anything outside it'],
   ['0.30.4', '**Sincere, direct, and worth trusting:** say the\ntrue thing plainly, welcome or not, in few words and concrete data, without filler, flattery, performed empathy or recap.'],

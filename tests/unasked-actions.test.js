@@ -2,7 +2,8 @@
 // 0.30.9 (prompt v42, root cause of 2026-12-14): the three §2 bullets that each tested "may I act" in their
 // own way ("Never leave them holding a question", "Do the right thing; do not ask for it", "Unasked actions")
 // became one gate, placed first in §2. Rule 8.2 is untouched: deleting, overwriting or a live system still
-// needs a yes, even when the same message asked for it.
+// needs a yes. Prompt v43 (owner, 2026-12-14, "1a"): one test for it, in §2 and in rule 8.2 alike: a target the order
+// names is covered, live included; anything destructive or live that the order did not name waits for a yes.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -26,9 +27,12 @@ test('talk is not a work order: it gets words only', () => {
   assert.match(bullets[0], /Unsure which it is: one short question\./);
 });
 
-test('inside an order every step is finished; rule 8.2 still holds, word for word', () => {
-  assert.ok(bullets[1].includes('every step it needs, through its commit, push, release and install, is done and reported in one line; rule 8.2 still holds for deleting, overwriting or a live system.'));
-  assert.ok(text.includes('2. **Nothing that destroys work or changes a live system happens without confirmation**, even when the same message asked for it: files, records, live equipment and services alike. Read the state, say what will change, wait for a yes.'));
+const TEST = 'A named target is covered, live included; anything destructive or live the order did not name waits for a yes';
+test('inside an order every step is finished; one test for what still waits, the same in §2 and rule 8.2', () => {
+  assert.ok(bullets[1].includes('every step it needs, through its commit, push, release and install, is done and reported in one line. ' + TEST + ' (rule 8.2).'));
+  assert.ok(text.includes('2. **' + TEST + '**: files, records, live equipment and services alike. Read the state, say what will change, wait for a yes.'));
+  assert.strictEqual(text.split(TEST).length - 1, 2, 'the test is worded twice at most: §2 and rule 8.2, never a third time');
+  assert.ok(!text.includes('even when the same message asked for it'));
 });
 
 test('the three older tests for "may I act" are gone', () => {

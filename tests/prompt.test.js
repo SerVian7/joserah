@@ -119,7 +119,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, src);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), src.text);
   let cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 42);
+  assert.strictEqual(cfg.promptVersion, 43);
   assert.strictEqual(cfg.promptSha256, prompt.promptSha(src.text));
 
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), 'untouched\n');
@@ -127,7 +127,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, other, { recordOnly: true });
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), 'untouched\n');
   cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 42);
+  assert.strictEqual(cfg.promptVersion, 43);
 });
 
 // ---- refresh-prompt.js -------------------------------------------------------
@@ -143,15 +143,15 @@ test('refresh-prompt: a current workspace is left alone (action none)', (t) => {
 
 test('refresh-prompt: installs a newer prompt from the marketplace clone and records it', (t) => {
   const dir = freshWs(t);
-  const configDir = fakeMarketplace(t, 43);
+  const configDir = fakeMarketplace(t, 44);
   const r = runTool('refresh-prompt.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } });
   assert.strictEqual(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.strictEqual(out.action, 'install');
   assert.strictEqual(out.source.kind, 'marketplace');
-  assert.strictEqual(out.source.version, 43);
-  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 43/);
-  assert.strictEqual(readCfg(dir).promptVersion, 43);
+  assert.strictEqual(out.source.version, 44);
+  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 44/);
+  assert.strictEqual(readCfg(dir).promptVersion, 44);
   // Second run: nothing left to do.
   const again = JSON.parse(runTool('refresh-prompt.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } }).stdout);
   assert.strictEqual(again.action, 'none');
@@ -160,19 +160,19 @@ test('refresh-prompt: installs a newer prompt from the marketplace clone and rec
 test('refresh-prompt --dry-run reports the install without writing', (t) => {
   const dir = freshWs(t);
   const before = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
-  const r = runTool('refresh-prompt.js', [dir, '--dry-run'], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 43) } });
+  const r = runTool('refresh-prompt.js', [dir, '--dry-run'], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 44) } });
   assert.strictEqual(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.strictEqual(out.action, 'install');
   assert.strictEqual(out.dryRun, true);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), before);
-  assert.notStrictEqual(readCfg(dir).promptVersion, 43);
+  assert.notStrictEqual(readCfg(dir).promptVersion, 44);
 });
 
 test('refresh-prompt refuses a hand-edited AGENTS.md with exit 2, and --force replaces it keeping the old text', (t) => {
   const dir = freshWs(t);
   fs.appendFileSync(path.join(dir, 'AGENTS.md'), '\nmy own rule\n');
-  const configDir = fakeMarketplace(t, 43);
+  const configDir = fakeMarketplace(t, 44);
   const refused = runTool('refresh-prompt.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } });
   assert.strictEqual(refused.status, 2, refused.stdout + refused.stderr);
   const out = JSON.parse(refused.stdout);
@@ -187,7 +187,7 @@ test('refresh-prompt refuses a hand-edited AGENTS.md with exit 2, and --force re
   assert.match(f.saved, /^AGENTS\.md\.replaced-\d{4}-\d{2}-\d{2}$/);
   assert.match(fs.readFileSync(path.join(dir, f.saved), 'utf8'), /my own rule/);
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /my own rule/);
-  assert.strictEqual(readCfg(dir).promptVersion, 43);
+  assert.strictEqual(readCfg(dir).promptVersion, 44);
 });
 
 test('refresh-prompt on a pre-versioning workspace: byte-identical is recorded, different is refused', (t) => {
@@ -262,7 +262,7 @@ test('pluginVersions reads the installed plugin and the marketplace clone, null 
 
 test('prompt v19 carries the claim-line obligations, the role default, the vault, and names no third-party skill', () => {
   const text = fs.readFileSync(TEMPLATE, 'utf8');
-  assert.strictEqual(prompt.readPromptVersion(text), 42);
+  assert.strictEqual(prompt.readPromptVersion(text), 43);
   // 0.30.9 (prompt v42): the §5 orchestrate cell is routing only; the crew default, the Tracker and page rules live in the skill.
   const orch = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
   assert.ok(orch.includes('On by default (owner, 2026-11-23)'), 'skill (v31): the crew is on by default (owner, 2026-11-23)');
@@ -284,7 +284,7 @@ test('prompt v19 carries the claim-line obligations, the role default, the vault
   assert.ok(text.includes('`workspace backup`, `shared memory <name>` or `project <name>` — and the remote it went to.'), '§2 (v15): the push names its target');
   assert.ok(text.includes("A shared-memory push waits for the owner's yes on its push notice; with `sharedMemoryAutoPush` true, push, report its file list in one line, and ask only when something is genuinely problematic."), '§2 (v21): the shared-memory push asks, unless sharedMemoryAutoPush');
   assert.ok(text.includes('| A commit or push lands in a project | The `[project]` line tells you'), '§5 (v17): project records keep up with their repos (owner via ctrl, 2026-09-30)');
-  assert.ok(text.includes('Nothing that destroys work or changes a live system happens without confirmation'), 'rule 2 stays');
+  assert.ok(text.includes('anything destructive or live the order did not name waits for a yes**: files, records, live equipment and services alike'), 'rule 2 stays (v43: a named target is covered, live included)');
   assert.ok(text.includes('Joserah Orchestrator'), '§2 (v14): a commit ends with the signature line');
   assert.ok(text.includes('R&D summary first'), '§5 (v14): summary before deletion');
   assert.ok(!text.includes('no AI attribution'), '§2 (v14): the no-attribution line gave way to the signature');
@@ -367,8 +367,10 @@ function shippedTexts() {
   return out;
 }
 const PAIRS = {
-  // R2: three tests for "may I act" (routine/reversible, asked/unasked, destructive/live). One gate: an order is finished; rule 8.2 stays.
-  R2: [/do not ask for it|A routine, reversible step that follows from the request/, /even when the same message asked for it/],
+  // R2: three tests for "may I act". Owner 2026-12-14, "1a": one test, in §2 and rule 8.2 alike (a named target is covered, live
+  // included; anything destructive or live the order did not name waits for a yes). Neither old side may stand: the
+  // "routine, reversible / do not ask for it" test, nor "even when the same message asked for it".
+  R2: [/do not ask for it|A routine, reversible step that follows from the request/, /even when the same message asked for it|rule 8\.2 still holds for deleting, overwriting or a live system/],
   // R7: a worker told "no progress messages" with no place for progress, against "a silent agent is not used".
   R7: [/Return only when done or blocked on a decision; no progress messages\./, /time-stamped line to your `?\.progress`? file/],
   // R8: two channels written into a worker's brief (Lead, and the main session) against one driver per job.
@@ -387,6 +389,8 @@ test('R2/R7/R8: the losing side of each pair is gone everywhere', () => {
   const bad = [];
   for (const [f, s] of shippedTexts()) {
     if (/Do the right thing; do not ask for it/.test(s)) bad.push(`${f}: "do not ask for it" (R2)`);
+    if (/even when the same message asked for it/.test(s)) bad.push(`${f}: "even when the same message asked for it" (R2)`);
+    if (/rule 8\.2 still holds for deleting, overwriting or a live system/.test(s)) bad.push(`${f}: a second wording of the may-I-act test (R2)`);
     if (/no progress messages(?! to anyone)/.test(s)) bad.push(`${f}: a bare "no progress messages" (R7)`);
     if (/Messages from Lead or the main session are your/.test(s)) bad.push(`${f}: a second order channel (R8)`);
     if (/may start a researcher itself(?! when no Lead holds that topic)/.test(s)) bad.push(`${f}: Voice may start a researcher with no bound (R8)`);
