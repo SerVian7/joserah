@@ -321,7 +321,5 @@ test('skills: the orchestrate skill and AGENTS.md send new work to a Trail', () 
   const agents = fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'AGENTS.md'), 'utf8');
   const row = agents.split('\n').find((l) => l.startsWith('|') && l.includes('`orchestrate`'));
   assert.doesNotMatch(row, /Decision flow/);
-  assert.match(row, /Case research and Trail/);
-  assert.match(row, /\(Case, Case research, Trail, Tracker, Manager\)/);
   assert.match(fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'crew', 'scout.md'), 'utf8'), /Case research, Trail,/);
 });

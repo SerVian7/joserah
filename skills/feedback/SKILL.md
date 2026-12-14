@@ -58,11 +58,14 @@ node "${CLAUDE_PLUGIN_ROOT}/tools/feedback.js" --report <file> --root <root>
 
 ### Distill
 
-Every correction or decision the owner gives is written twice: in full into the workspace's own rules
+A correction or decision from the owner is matched to a principle first (`.joserah/principles.md`). Covered:
+his dated quote goes under that principle with one note "Pn failed again: case"; no new rule and no note
+here. Only when nothing covers it is it written twice: in full into the workspace's own rules
 (`.joserah/learned.md`: the owner's words, the case, the date), and distilled as a note here, alongside it
 — names, systems and the case's context stripped, the principle generalised so it would also catch a
-different case, through the same forbidden-words check. With the crew on, Lead writes both, from the
-owner's words relayed verbatim; with it off, the session that heard the correction does.
+different case, through the same forbidden-words check. A machine or project fact goes to that machine's or
+project's page, not to either. With the crew on, Lead writes it, from the owner's words relayed verbatim;
+with it off, the session that heard the correction does.
 
 ## After filing
 
