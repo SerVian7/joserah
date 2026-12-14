@@ -49,7 +49,7 @@ Every install starts with this checklist, in order, before the first boot key. E
 
 1. **KVM connected**: video signal and input link both.
 2. **Install medium mounted right**: the image the brief names, complete, connected, in the intended mode; then the target's own boot list must show its entry. A mount the KVM reports but the boot list does not show is not mounted. Boot only that verified entry, and name it in your line.
-3. **BIOS first**: enter the firmware setup and read and set what the install needs (Secure Boot, boot mode, USB boot, virtualization, disk mode). **Boot priority** is set there, never left to a one-time boot key alone.
+3. **BIOS first**: enter the firmware setup and read and set what the install needs (Secure Boot off for the install and back on after it, boot mode, USB boot, virtualization, disk mode). **Boot priority** is set there, never left to a one-time boot key alone.
 4. **Power back after an outage**: the setting that powers the machine on after power loss is on.
 5. **Remote-useful settings**: read every setup menu for what makes the machine manageable from afar (wake on LAN, remote management, a watchdog) and propose them in one line with their current values as soon as you have seen them. Go on meanwhile; set them if the yes comes before you save and exit, else leave them and name them open in the report.
 
