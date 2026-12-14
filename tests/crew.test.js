@@ -304,11 +304,12 @@ test('0.28: Lead sends screen work through the pilot skill, never messages a fin
   assert.doesNotMatch(lead, /Screen or KVM work goes to \*\*Sentry\*\*/);
   assert.match(lead, /A finished worker is never messaged/);
   assert.doesNotMatch(lead, /is a message to that worker, not a fresh brief/);
-  assert.match(lead, /Messages from Lead or the main session are your orders/);
+  assert.match(lead, /Messages from Lead are your orders/);
   assert.match(lead, /Waits: `sleep N`, N <= 10; no `until` or `while` loop/);
   assert.match(lead, /Return only when done or blocked on a decision/);
   for (const r of ['architect', 'builder', 'scout', 'sentry']) {
-    assert.match(fs.readFileSync(root('templates', 'crew', `${r}.md`), 'utf8'), /Messages from Lead or the main session are your work orders/, r);
+    assert.match(fs.readFileSync(root('templates', 'crew', `${r}.md`), 'utf8'), /Messages from Lead are your work orders/, r);
+    assert.doesNotMatch(fs.readFileSync(root('templates', 'crew', `${r}.md`), 'utf8'), /or the main session are your/, `${r}: one channel`);
   }
   const sentry = fs.readFileSync(root('templates', 'crew', 'sentry.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(sentry, /never leave the screen idle while a step is open/);
@@ -317,4 +318,16 @@ test('0.28: Lead sends screen work through the pilot skill, never messages a fin
   const skill = fs.readFileSync(root('skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.doesNotMatch(skill, /A finished worker is resumed for the next job/);
   assert.match(skill, /A finished worker is never messaged/);
+});
+
+// 2026-12-14 root-cause fix F1 (R7, R8): one channel per job, and the progress rule the owner gave on 2026-12-11.
+test('F1: the worker brief names Lead as the only channel and orders a time-stamped .progress line at every step; Lead keeps one too', () => {
+  const lead = fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'crew', 'lead.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(lead, /Messages from Lead are your orders/);
+  assert.doesNotMatch(lead, /Messages from Lead or the main session are your orders/, 'two channels in one brief');
+  assert.doesNotMatch(lead, /; no progress messages\./, 'the old silence rule contradicts the owner\'s progress rule');
+  assert.match(lead, /append a time-stamped line to your `\.progress` file at every step; no progress messages to anyone/);
+  assert.match(lead, /Return only when done or blocked on a decision/);
+  const limits = lead.slice(lead.indexOf('## Limits'));
+  assert.match(limits, /time-stamped line to your own `\.progress` file at every step/, 'Lead itself writes progress lines');
 });

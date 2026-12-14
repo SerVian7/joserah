@@ -797,3 +797,50 @@ test('doctor: an owner file under a crew role name is reported, not failed', (t)
   assert.strictEqual(r.status, 0, r.stdout);
   assert.match(r.stdout, /warn\s+crew definitions current.*scout/);
 });
+
+// 2026-12-14 root-cause fix F11 (error 7): a hook or status-line path written as C:/Users/... or /home/... breaks the day the
+// workspace moves to another machine. The scaffolded settings carry none; doctor warns when one is added by hand.
+const PATHS_LINE = /^(ok|warn|FAIL)\s+settings paths are machine-independent/m;
+function hookSettings(command) {
+  return { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command }] }] } };
+}
+test('F11: a fresh scaffold writes no machine-absolute path into .claude/settings.json, and doctor prints no line for it', (t) => {
+  const dir = freshWs(t);
+  const text = fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8');
+  assert.doesNotMatch(text, /[A-Za-z]:[\\/]|\/home\/|\/Users\//);
+  assert.doesNotMatch(runTool('doctor.js', [dir]).stdout, PATHS_LINE);
+});
+
+test('F11: doctor warns on a machine-absolute hook path in settings.json and settings.local.json, naming file and place', (t) => {
+  for (const [file, command, frag] of [
+    ['settings.json', 'node "D:/atay/.claude/hooks/vault-guard.js"', 'D:/atay'],
+    ['settings.json', 'node "C:\\Users\\x\\guard.js"', 'C:\\Users'],
+    ['settings.local.json', 'node "/home/serkan/atay/.joserah/tools/usage-guard.js"', '/home/serkan'],
+    ['settings.local.json', 'node /Users/ayse/w/hook.js', '/Users/ayse'],
+  ]) {
+    const dir = freshWs(t);
+    const p = path.join(dir, '.claude', file);
+    const base = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {};
+    fs.writeFileSync(p, JSON.stringify({ ...base, ...hookSettings(command) }, null, 2));
+    const r = runTool('doctor.js', [dir]);
+    const line = r.stdout.split('\n').find((l) => PATHS_LINE.test(l)) || '';
+    assert.match(line, /^warn\s/, `${file} ${frag}: ${r.stdout}`);
+    assert.ok(line.includes(file), line);
+    assert.ok(line.includes('hooks.PreToolUse'), line);
+    assert.ok(line.includes('$CLAUDE_PROJECT_DIR'), 'the remedy is named in the line');
+    assert.strictEqual(r.status, 0, 'a warning never fails the run');
+  }
+});
+
+test('F11: $CLAUDE_PROJECT_DIR paths, URLs, backup files and permission rules are not flagged', (t) => {
+  const dir = freshWs(t);
+  const p = path.join(dir, '.claude', 'settings.json');
+  const s = JSON.parse(fs.readFileSync(p, 'utf8'));
+  s.permissions.deny.push('Read(//d/atay/keys/**)'); // a hosted workspace's rule: absolute on purpose
+  s.permissions.allow = ['WebFetch(domain:github.com)'];
+  Object.assign(s, hookSettings('node "$CLAUDE_PROJECT_DIR/.claude/hooks/vault-guard.js"'));
+  s.statusLine = { type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/x.js" https://example.com/a' };
+  fs.writeFileSync(p, JSON.stringify(s, null, 2));
+  fs.writeFileSync(p + '.bak-2026-11-25', JSON.stringify(hookSettings('node "D:/atay/.claude/hooks/old.js"')));
+  assert.doesNotMatch(runTool('doctor.js', [dir]).stdout, PATHS_LINE);
+});

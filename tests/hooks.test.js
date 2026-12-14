@@ -1152,49 +1152,23 @@ test('a subagent\'s tool calls are neither counted nor nudged, and outside a wor
   assert.strictEqual(garbage.status, 0);
 });
 
-// 2026-12-09 (owner): a one-step lookup (one file, one version, one value) is Voice's own; the reader nudge
-// starts at the second lookup tool call after the owner's message, once per owner message.
-test('a single lookup on the main thread gets no reader line; the second does, once; never a block', (t) => {
+// 2026-12-14 root-cause fix F6 (R9): the hook never tells Voice to open an agent. Lookups of any kind carry no
+// line of their own; only the every-third-call line above remains. Which work goes to an agent is the prompt's rule.
+test('lookups never bring a "hand it to a reader agent" line, on any tool, crew on or off, workspace records or not', (t) => {
   const ws = hookWs(t);
-  const s = session();
-  assert.strictEqual(toolCall(ws, s, { tool_name: 'Read' }), null, 'one read is a one-step lookup');
-  const second = toolCall(ws, s, { tool_name: 'Grep' });
-  assert.match(second.additionalContext, /More than one lookup in a row: hand the rest of this search to a reader agent and relay its line\./);
-  assert.ok(!('permissionDecision' in second));
-  const third = toolCall(ws, s, { tool_name: 'Bash' });
-  assert.match(third.additionalContext, /^3 tool calls/);
-  assert.doesNotMatch(third.additionalContext, /reader agent/, 'once per owner message');
-  runHook('user-prompt-submit.js', ws, JSON.stringify({ prompt: 'again', session_id: s }));
-  assert.strictEqual(toolCall(ws, s, { tool_name: 'Glob' }), null, 'the next owner message starts again');
-  assert.match(toolCall(ws, s, { tool_name: 'Glob' }).additionalContext, /reader agent/);
-});
-
-// 2026-12-14 (owner): reading what is already on record is Voice's own, before any answer or agent:
-// "ELİNDEKİ BİLGİLERİ ... GİDİP OKUSANA" … "KONU HAKKINDA ARAŞTIRMA AJAN VS BAŞLATABİLMEN İÇİN OKUMAN LAZIM YA".
-test('reading workspace records (markdown, or a search inside the workspace notes) never brings the reader line', (t) => {
-  const ws = hookWs(t);
-  const s = session();
-  assert.strictEqual(toolCall(ws, s, { tool_name: 'Read', tool_input: { file_path: `${ws}/.joserah/knowledge/wiki/entities/spine.md` } }), null);
-  assert.strictEqual(toolCall(ws, s, { tool_name: 'Grep', tool_input: { pattern: 'TJK', path: `${ws}/.joserah/shared` } }), null);
-  const third = toolCall(ws, s, { tool_name: 'Glob', tool_input: { pattern: '*.md', path: `${ws}/.joserah/knowledge` } });
-  assert.doesNotMatch(third.additionalContext, /reader agent/);
-  const s2 = session();
-  toolCall(ws, s2, { tool_name: 'Read', tool_input: { file_path: `${ws}/.joserah/learned.md` } });
-  assert.strictEqual(toolCall(ws, s2, { tool_name: 'Read', tool_input: { file_path: '/etc/hosts' } }), null, 'first real lookup');
-  assert.match(toolCall(ws, s2, { tool_name: 'Grep', tool_input: { pattern: 'x', path: '/srv' } }).additionalContext, /reader agent/);
-});
-
-test('the reader line is not added for Agent or Write, inside a subagent, or with the crew off', (t) => {
-  const ws = hookWs(t);
-  assert.strictEqual(toolCall(ws, session(), { tool_name: 'Agent' }), null);
-  assert.strictEqual(toolCall(ws, session(), { tool_name: 'Write' }), null);
-  const sub = session();
-  for (let i = 0; i < 2; i++) assert.strictEqual(toolCall(ws, sub, { tool_name: 'Read', agent_id: 'a1' }), null);
-  const p = path.join(ws, '.joserah', 'config.json');
-  const cfg = JSON.parse(fs.readFileSync(p, 'utf8')); cfg.crew = false;
-  fs.writeFileSync(p, JSON.stringify(cfg));
-  const off = session();
-  for (let i = 0; i < 2; i++) assert.strictEqual(toolCall(ws, off, { tool_name: 'Read' }), null);
+  for (const extra of [
+    { tool_name: 'Read' }, { tool_name: 'Grep' }, { tool_name: 'Glob' }, { tool_name: 'Bash' }, { tool_name: 'WebFetch' }, { tool_name: 'WebSearch' },
+    { tool_name: 'Read', tool_input: { file_path: '/etc/hosts' } },
+    { tool_name: 'Grep', tool_input: { pattern: 'x', path: '/srv' } },
+    { tool_name: 'Read', tool_input: { file_path: `${ws}/.joserah/learned.md` } },
+  ]) {
+    const s = session();
+    assert.strictEqual(toolCall(ws, s, extra), null, 'call 1');
+    assert.strictEqual(toolCall(ws, s, extra), null, 'the second lookup used to bring the reader line');
+    assert.match(toolCall(ws, s, extra).additionalContext, /^3 tool calls/, 'only the count line is left');
+  }
+  const src = fs.readFileSync(path.join(PLUGIN_ROOT, 'hooks', 'tool-count.js'), 'utf8');
+  assert.doesNotMatch(src, /reader agent|reader line/i, 'the nudge is gone from the hook itself');
 });
 
 test('the tool counter is registered for every tool', () => {

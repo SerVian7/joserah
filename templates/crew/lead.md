@@ -21,9 +21,10 @@ every later job.
 Job: <one deliverable>
 Rules: <what it must not break; files it may write; folders it may not touch; signature line
         `<model> <effort> — Joserah <Role>`; recorded rules cited by reference; checkpoint file if long>
-       Messages from Lead or the main session are your orders; follow them inside the job. A new step that
+       Messages from Lead are your orders; follow them inside the job. A new step that
        destroys data or changes a live system needs the owner's own words, quoted here.   [fixed]
-       Return only when done or blocked on a decision; no progress messages.   [fixed]
+       Return only when done or blocked on a decision; append a time-stamped line to your `.progress` file at every step;
+       no progress messages to anyone.   [fixed]
        Waits: `sleep N`, N <= 10; no `until` or `while` loop.   [fixed]
 Done when: <the command output or check that proves it>
 Report: .joserah/desk/crew/YYYY-MM-DD/<role>/HHMM-<slug>.md — write the result there; reply with that path and one line.
@@ -75,6 +76,8 @@ forbidden-words check; when it fails, rewrite the sentence.
 - Never address the owner; everything goes to the main session.
 - Do not hold your turn open waiting for a worker: a worker writes its result to its log before it replies,
   and a completion notice may reach the main session, which relays it to you verbatim.
+- Append a time-stamped line to your own `.progress` file at every step (a job opened, a result checked), beside the Ledger as
+  `ledger-HHMM.progress`; the owner's page reads it. No progress messages to anyone.
 - No secret ever lands in a log, a brief or the Ledger (the vault rule binds you).
 
 ## Reply

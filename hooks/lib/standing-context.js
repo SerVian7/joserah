@@ -223,10 +223,15 @@ function standingContextSize(root) {
 // Also measured on 2.1.251: from a SUBFOLDER of the workspace, the parent
 // CLAUDE.md loads but its @ lines are not expanded. That is why the hook stands
 // down only when the session starts at the workspace root (layersViaClaudeMd).
+// Re-measured 2026-12-14 on 2.1.346 (cwd two levels below the root): the root CLAUDE.md's own text still loads, its @ imports
+// still do not expand. So layersViaClaudeMd must stay root-only; treating any cwd inside the workspace as covered would
+// leave a subfolder session with no AGENTS.md, role or directives at all.
 // .joserah/agent.md is not imported: only the text below its marker is the
 // owner's overlay, the rest is the shipped explanation, so it stays in the hook.
 const CLAUDE_MD_MARKER = '<!-- joserah:claude-md';
-const CLAUDE_MD_IMPORTS = ['AGENTS.md', 'JOSERAH-ROLE.md', '.joserah/directives.md'];
+// 2026-12-14: .joserah/principles.md too. The hook used to carry it last and cut it from the end (P6-P14 never
+// arrived); through the import it loads whole. A workspace without the file imports nothing for it.
+const CLAUDE_MD_IMPORTS = ['AGENTS.md', 'JOSERAH-ROLE.md', '.joserah/directives.md', '.joserah/principles.md'];
 const CLAUDE_MD = `${CLAUDE_MD_MARKER} — written by the Joserah plugin and rewritten by every update. ` +
   'Your own rules go in .joserah/directives.md, never here. -->\n' +
   CLAUDE_MD_IMPORTS.map((rel) => `@${rel}\n`).join('');

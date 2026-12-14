@@ -52,6 +52,10 @@ function warn(name, detail) { return { name, ok: true, warn: true, detail: detai
 // Failing only in that case keeps older workspaces and deliberate removals
 // working while catching the case the rest of this branch exists to catch:
 // "never claim clean if you did not look".
+// A path that exists only on one machine: a Windows drive (`C:/`, `D:\`), or a home folder (`/home/<user>`, `/Users/<user>`).
+// Group 2 is the part shown to the owner; the leading group keeps `https://` and `domain:` from reading as a drive.
+const MACHINE_PATH = /(^|[^A-Za-z0-9])([A-Za-z]:[\\/][^\s"']*?(?=[\\/]|$|\s|"|')|\/(?:home|Users)\/[^\s"'\\/]+)/;
+
 function versionAtLeast(version, min) {
   const parse = (v) => String(v || '').split('.').map((n) => parseInt(n, 10) || 0);
   const a = parse(version), b = parse(min);
@@ -225,6 +229,40 @@ const CHECKS = [
         }
       }
       return check('.claude/settings.json (present)', ok, detail);
+    },
+  },
+
+  {
+    id: 'settings-paths',
+    remedies: [
+      { key: '`settings paths are machine-independent` warn', text: 'Nothing is broken today: a hook or status-line command in `.claude/settings*.json` names a path on this machine (`C:/Users/...`, `/home/...`), so it stops working the day the workspace moves or another machine opens it. The file is the owner\'s, so tell them in one line and offer to rewrite each command on their yes as `node "$CLAUDE_PROJECT_DIR/<path inside the workspace>"` (or `${CLAUDE_PLUGIN_ROOT}` for a plugin\'s own file); never edit the file unasked. Permission rules are not checked: a hosted workspace\'s deny rules name its host\'s folder on purpose.' },
+    ],
+    // 2026-12-14 (root-cause fix F11): a hook or status-line command that names a path on this machine breaks the day the
+    // workspace moves or another machine opens it (the vault guard once pointed at D:/atay/.claude/hooks/...). The scaffolded
+    // settings carry no such path; this finds one added by hand. Prints nothing when clean, so a healthy workspace's output
+    // is unchanged. Permission rules (`permissions`) are skipped on purpose: a hosted workspace's deny rules name the host's
+    // folder (`//d/atay/**`). Backup copies (`settings.json.bak-*`) are not settings files and are not read.
+    run({ root }) {
+      const found = [];
+      for (const name of ['settings.json', 'settings.local.json']) {
+        const file = path.join(root, '.claude', name);
+        let parsed;
+        try { parsed = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { continue; }
+        const walk = (node, where) => {
+          if (typeof node === 'string') {
+            const m = MACHINE_PATH.exec(node);
+            if (m) found.push(`${name} ${where} (${m[2]})`);
+          } else if (Array.isArray(node)) node.forEach((v, i) => walk(v, `${where}[${i}]`));
+          else if (node && typeof node === 'object') {
+            for (const [k, v] of Object.entries(node)) if (!(where === '' && k === 'permissions')) walk(v, where ? `${where}.${k}` : k);
+          }
+        };
+        walk(parsed, '');
+      }
+      return found.length
+        ? warn('settings paths are machine-independent',
+          `${found.length} path(s) name this machine: ${found.join('; ')} — write them as "$CLAUDE_PROJECT_DIR/..." so the workspace can move`)
+        : null;
     },
   },
 
