@@ -44,6 +44,7 @@ search, match against or write to any other vault the account can see, unless th
 - **Moving many secrets at once:** first group the entries by the server they open. Compare values in memory, without printing,
   to see which are really the same. Fill addresses from the records, and mark any address not found. Show the person the
   grouped list, and create only after their yes.
+- Before writing, list every record for the target and write to the one whose type fits the data; two fit: name the choice in one line. A type the CLI cannot edit: say so at once and give the one field to change by hand.
 - **Names:** `<Company> · <Server or device> · <Kind>`, the same pattern as the SSH keys. The title alone must say what it opens.
 - Notes, chat and commits carry the item name, never the value.
 - **Approvals:** say so before 1Password asks, batch all the reads into one command, and only one assistant asks at a time.
