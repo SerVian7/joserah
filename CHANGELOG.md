@@ -3,6 +3,14 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.11
+
+0.30.11 — 2026-12-14.
+
+- **One test for "may I act"** (prompt version 43; the owner chose "1a"). An order covers every target it names, a live system included, without a second confirmation; only a destructive or live step the order did not name waits for a yes. The §2 gate and rule 8.2 now say the same thing; "even when the same message asked for it" is gone.
+- **Prompt fixes ship once a day** (the owner chose "2a"), or when the owner says "release now". A correction is recorded and collected for the day's release; it never triggers a release of its own (CONTRIBUTING, Distill, feedback).
+- **Legacy agents removed** (the owner: "oha çok eski onlar kaldır"): `planner`, `manager`, `learn`, `archivist` and `page-updater` are gone; Architect plans, Lead runs waves and writes learned entries. Delete their files from a workspace's `.claude/agents/` if they are there.
+
 ## 0.30.10
 
 0.30.10 — 2026-12-14.
