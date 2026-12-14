@@ -28,7 +28,7 @@ Either missing, or the workspace has no screen tool with a decision loop: do not
 9. **Never press keys yourself.** Keys, clicks and typing come only from the loop. (Not in the fallback above, where the light agent is the driver.)
 10. **Never read big outputs.** No full status or screenshot dumps into your own context; read the wait line, a progress tail, or one look with a size limit or region.
 11. **Hold the roadmap.** Keep the ordered steps of the whole task and say at each step where you are ("step 3 of 7, Add User"). The goal you queue is the current step, an end state visible on the screen.
-12. **On an owner update: stop, then restart from the roadmap position.** Cancel the loop, stop the agent, then start both again with a short brief: "we were here, next is this". Never queue messages to a running agent.
+12. **On an owner update: pass it to the running pilot; the main session never stops or restarts it for a detail.** The pilot changes the decision model's input itself: the goal, the values, the rules, or the record it answers with (use only the parameters the screen tool's own schema gives). Only if it must (the loop cannot take the new input, or the way of working changed) it cancels the loop and restarts it from the roadmap position with the new input.
 13. **Clear stale jobs without pressing keys.** A job stuck on an open question cannot be cancelled: answer it with a record that only waits, then cancel it. Do not use keys to unstick it.
 14. **Browsers only in dev mode.** Every browser opened is started with a remote-debugging port. Drive only the browser the owner named; check which browser and machine a debug port reaches first.
 15. **Already in a menu that holds what the owner asked about:** have it read there at once, do not offer.
@@ -44,4 +44,4 @@ Done when: <end state visible on the screen>, final frame read by you.
 Report: a progress line each step ("step N of M: ..."); at the end one line and the log path.
 ```
 
-On an owner update, send this again with the new roadmap position (rule 12).
+On an owner update, pass the update to the running pilot (rule 12); send this brief again only if the pilot itself must be restarted.
