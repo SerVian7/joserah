@@ -56,17 +56,13 @@ screen itself with the screen or KVM tools (a fast decision model is an opt-in b
 opens it checks each report against the screen itself. The main session never chains screen actions itself
 (owner, 2026-11-18; the small-tier rule of that day is superseded by pilot).
 
-### A manager for a wave
+### A wide wave
 
-With the crew off only (with it on, Lead runs every wave). When a wave has several independent folders or stages, brief **one Manager** for it at heavy
-tier instead of every worker yourself (the `manager` agent). The Manager plans the wave, briefs
-its own workers from the same template, checks their diffs (removed lines first), and returns
-one report.
+With the crew off only (with it on, Lead runs every wave). A wave with several independent folders or stages is briefed by you,
+one worker per folder or stage, each from the same template: no agent stands between you and them, because that layer costs a full
+agent's opening and the owner's waiting time. You check their diffs (removed lines first).
 
-A wave with one folder or one stage gets no manager: the layer costs a full agent's opening and the owner's waiting time, and the orchestrator briefs the workers itself. The manager is for width, never for ceremony.
-
-- Its brief carries the manager line and the cap: how many workers at once. Rule 6 bounds the
-  manager's workers as it bounds yours: as many in parallel as the machine comfortably allows,
+- Rule 6 bounds the workers: as many in parallel as the machine comfortably allows,
   heavy jobs one at a time, never two workers on one folder or one file.
 - Workers run at medium tier by default; heavy only where the work genuinely needs judgement
   (deciding what is private, merging rules, choosing between designs).
@@ -75,11 +71,9 @@ A wave with one folder or one stage gets no manager: the layer costs a full agen
 - **Checkpoint.** Every long job appends one line per finished unit to a progress file its brief
   names, and on start reads it and skips what is done. An interrupt stops every background
   agent; a stopped worker is restarted from its checkpoint and continues exactly where it stopped.
-- It keeps its running state in one file the brief names, and deletes that file at the end.
-- Asked for status, ask the manager for one status line — committed, remaining, minutes — and
-  relay it. Never estimate it blind.
-- The final report to the owner and the publish step stay with you: the manager writes the
-  report file, you publish it.
+- Asked for status, read the workers' progress files and relay one line — committed, remaining, minutes.
+  Never estimate it blind.
+- The final report to the owner and the publish step stay with you.
 
 ## Crew
 
@@ -161,7 +155,6 @@ Job: <the one deliverable>
 Rules: <what it must not break; the files it may write, the folders it may not touch>
   You are a worker: you may open sub-agents of your own under these same rules. Sign a commit `<model> <effort> — Joserah Worker`
   (with the crew on, `Joserah <Role>`).
-  (For a manager instead: You are a manager: you may brief workers (max N at once, one folder each).)
   Checkpoint: <progress file> — one line per finished unit; on start, read it and skip what is done.
 Done when: <the command output or check that proves it>
 Report: <log path> — write the result there before you reply; reply with that path and one line.
@@ -212,7 +205,6 @@ owner speaks:
 | **Tracker** | A wave's live status page. |
 | **Daily Tracker** | The owner's own day page: the active work of the day, kept by the assistant. |
 | **Wrap** | The end-of-day report. Made only once the day has ended, or the owner says it has; never for an unfinished day. While the day runs, the Daily Tracker is the live page. |
-| **Manager** | The agent that runs a wide wave with the crew off (above). |
 | **Ledger** | Lead's record of a conversation's work (see "Crew"). |
 | **Crew strip** | The role icons on the Tracker page: who is working on which job, written by the hooks (see "Trackers"). |
 

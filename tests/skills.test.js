@@ -90,7 +90,7 @@ test('orchestrate makes the worker line travel in every brief', () => {
 
 // 0.18.0 (owner, 2026-10-05): the crew. The skill carries the roles, the brief's
 // "Done when", Delivery, Distill, the completion-notice relay, the Ledger, the
-// Crew strip and developer mode; the Manager stays for crew off.
+// Crew strip and developer mode; with the crew off the orchestrator briefs wide waves itself (the Manager agent is gone, 2026-12-14).
 test('orchestrate carries the crew', () => {
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
   const flat = text.replace(/\s+/g, ' ');
@@ -121,8 +121,7 @@ test('orchestrate carries the crew', () => {
   assert.match(section('## Trackers'), /jobs-check/);
   assert.match(section('## Trackers'), /job:<slug>/);
   assert.match(section('## Trackers'), /options.*recommend.*why/);
-  const mgr = section('### A manager for a wave');
-  assert.match(mgr, /crew off/);
+  assert.match(section('### A wide wave'), /crew off/);
 });
 
 test('the merged skills are gone, not left behind as duplicates', () => {
@@ -258,7 +257,7 @@ test('no skill, template, tool or hook writes an AI attribution trailer', () => 
       else if (/\.(md|js|json)$/.test(e.name) && /Co-Authored-By:|Generated with \[Claude/i.test(fs.readFileSync(p, 'utf8'))) hits.push(p);
     }
   };
-  for (const dir of ['skills', 'templates', 'tools', 'hooks', 'agents']) walk(path.join(PLUGIN_ROOT, dir));
+  for (const dir of ['skills', 'templates', 'tools', 'hooks']) walk(path.join(PLUGIN_ROOT, dir));
   assert.deepStrictEqual(hits, []);
   assert.match(fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'AGENTS.md'), 'utf8'), /never a `Co-Authored-By` trailer/);
 });
@@ -312,8 +311,8 @@ test('orchestrate: every Tracker job names its project group and never repeats i
   assert.match(text, /`project` is the group; the title never repeats it/);
 });
 
-// Owner, 2026-11-25: the main session only talks and hands work to Lead; Lead opens the planner whenever a
-// plan is needed or must change; the planner plans and stops; Lead runs the phases. Stated once, in the skill.
+// Owner, 2026-11-25: the main session only talks and hands work to Lead; Lead opens the Architect whenever a
+// plan is needed or must change; the Architect plans and stops; Lead runs the phases. Stated once, in the skill.
 test('orchestrate states the planning rule once; AGENTS.md and the crew definitions point to it', () => {
   const read = (...p) => fs.readFileSync(path.join(PLUGIN_ROOT, ...p), 'utf8').replace(/\s+/g, ' ');
   const skill = read('skills', 'orchestrate', 'SKILL.md');

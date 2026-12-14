@@ -6,8 +6,7 @@ description: Use when the assistant notices a shortcoming in its own standing in
 # Feedback
 
 A note is about **this software** — the assistant's own prompts, or how Joserah itself is
-structured — never about the owner's workspace. A workspace-specific preference is a `learn`
-entry, never a feedback note as it stands; only its distilled principle is (Distill, below). One note is three short sentences and a link, not an investigation.
+structured — never about the owner's workspace. A workspace-specific preference is a `.joserah/learned.md` entry, never a feedback note as it stands; only its distilled principle is (Distill, below). One note is three short sentences and a link, not an investigation.
 
 ## What a note is for
 

@@ -363,7 +363,7 @@ function shippedTexts() {
       else if (/\.(md|js)$/.test(e.name)) out.push([path.relative(PLUGIN_ROOT, f), fs.readFileSync(f, 'utf8').replace(/\s+/g, ' ')]);
     }
   };
-  for (const d of ['templates', 'skills', 'hooks', 'agents']) if (fs.existsSync(path.join(PLUGIN_ROOT, d))) walk(path.join(PLUGIN_ROOT, d));
+  for (const d of ['templates', 'skills', 'hooks']) if (fs.existsSync(path.join(PLUGIN_ROOT, d))) walk(path.join(PLUGIN_ROOT, d));
   return out;
 }
 const PAIRS = {
