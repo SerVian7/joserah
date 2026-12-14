@@ -352,12 +352,13 @@ test('orchestrate sends screen work through the pilot skill, not to simple-tier 
   assert.ok(text.includes('The main session never chains screen actions itself'));
 });
 
-test('pilot: a KVM tool\'s direct controls are for non-screen jobs and the no-API fallback only, and the rule names no workspace', () => {
+// Owner, 2026-12-14 (live run): the pilot drives text and firmware screens itself; the decision loop is for fast visual loops.
+test('pilot: a KVM tool\'s direct controls are the pilot\'s hands on text and firmware screens, the decision loop drives fast visual loops, and the rule names no workspace', () => {
   const raw = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'pilot', 'SKILL.md'), 'utf8');
   const text = raw.replace(/\s+/g, ' ');
-  assert.match(text, /direct controls are for non-screen jobs only/);
+  assert.match(text, /direct controls are the pilot's own hands on text and firmware screens/);
   assert.match(text, /media or ISO mounting, firmware, display settings/);
-  assert.match(text, /otherwise the screen is driven only through the decision loop/);
+  assert.match(text, /a fast visual loop is driven only through the decision loop/);
   assert.doesNotMatch(raw, /serkan|atay|vm100|spine/i);
 });
 
