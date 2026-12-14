@@ -56,6 +56,11 @@ function warn(name, detail) { return { name, ok: true, warn: true, detail: detai
 // Group 2 is the part shown to the owner; the leading group keeps `https://` and `domain:` from reading as a drive.
 const MACHINE_PATH = /(^|[^A-Za-z0-9])([A-Za-z]:[\\/][^\s"']*?(?=[\\/]|$|\s|"|')|\/(?:home|Users)\/[^\s"'\\/]+)/;
 
+// A permission rule `Tool(argument)`; for the file tools the argument is a gitignore-style path: `//x/...` is absolute from the
+// filesystem root, `C:/...` a drive, `/home/<user>/...` a home folder. `./x`, `/x` (project-anchored) and `~/x` are machine-independent.
+const PERMISSION_RULE = /^([A-Za-z]+)\((.*)\)$/s;
+const MACHINE_RULE_PATH = /^(?:\/\/[^\s]|[A-Za-z]:[\\/]|\/(?:home|Users)\/)/;
+
 function versionAtLeast(version, min) {
   const parse = (v) => String(v || '').split('.').map((n) => parseInt(n, 10) || 0);
   const a = parse(version), b = parse(min);
@@ -235,15 +240,18 @@ const CHECKS = [
   {
     id: 'settings-paths',
     remedies: [
-      { key: '`settings paths are machine-independent` warn', text: 'Nothing is broken today: a hook or status-line command in `.claude/settings*.json` names a path on this machine (`C:/Users/...`, `/home/...`), so it stops working the day the workspace moves or another machine opens it. The file is the owner\'s, so tell them in one line and offer to rewrite each command on their yes as `node "$CLAUDE_PROJECT_DIR/<path inside the workspace>"` (or `${CLAUDE_PLUGIN_ROOT}` for a plugin\'s own file); never edit the file unasked. Permission rules are not checked: a hosted workspace\'s deny rules name its host\'s folder on purpose.' },
+      { key: '`settings paths are machine-independent` warn', text: 'Nothing is broken today: a hook or status-line command in `.claude/settings*.json` names a path on this machine (`C:/Users/...`, `/home/...`), so it stops working the day the workspace moves or another machine opens it. The file is the owner\'s, so tell them in one line and offer to rewrite each command on their yes as `node "$CLAUDE_PROJECT_DIR/<path inside the workspace>"` (or `${CLAUDE_PLUGIN_ROOT}` for a plugin\'s own file); never edit the file unasked. A permission rule that names a path on this machine (`Read(//d/atay/keys/**)`, `Read(C:/...)`, `Read(/home/...)`) protects nothing elsewhere: offer, on their yes, to rewrite it relative to the project (`Read(./keys/**)`, or `/keys/**` anchored at the project root); a hosted workspace\'s wall around its host folder is absolute on purpose and is not flagged.' },
     ],
     // 2026-12-14 (root-cause fix F11): a hook or status-line command that names a path on this machine breaks the day the
     // workspace moves or another machine opens it (the vault guard once pointed at D:/atay/.claude/hooks/...). The scaffolded
     // settings carry no such path; this finds one added by hand. Prints nothing when clean, so a healthy workspace's output
-    // is unchanged. Permission rules (`permissions`) are skipped on purpose: a hosted workspace's deny rules name the host's
-    // folder (`//d/atay/**`). Backup copies (`settings.json.bak-*`) are not settings files and are not read.
-    run({ root }) {
+    // is unchanged. Permission rules are checked separately below; a guest workspace's host wall is exempt. Backup copies (`settings.json.bak-*`) are not settings files and are not read.
+    run({ root, cfg, trust }) {
       const found = [];
+      const ruleFound = [];
+      // A guest workspace's wall around its host is absolute on purpose (config hosting.hostPath); those exact rules are exempt.
+      let wall = new Set();
+      if (trust === 'guest') { try { wall = new Set(denyFor('guest', { hostPaths: hostPathsFor(cfg, root) })); } catch { /* unknown trust: no exemption */ } }
       for (const name of ['settings.json', 'settings.local.json']) {
         const file = path.join(root, '.claude', name);
         let parsed;
@@ -258,11 +266,25 @@ const CHECKS = [
           }
         };
         walk(parsed, '');
+        // Permission rules: a path rule written as `//d/atay/keys/**`, `C:/...` or `/home/...` protects nothing on another machine.
+        for (const list of ['allow', 'deny', 'ask']) {
+          const rules = parsed.permissions && parsed.permissions[list];
+          if (!Array.isArray(rules)) continue;
+          rules.forEach((rule, i) => {
+            if (typeof rule !== 'string' || wall.has(rule)) return;
+            const m = PERMISSION_RULE.exec(rule);
+            if (!m) return;
+            const arg = m[2];
+            const abs = m[1] === 'Bash' ? MACHINE_PATH.test(arg) : MACHINE_RULE_PATH.test(arg);
+            if (abs) ruleFound.push(`${name} permissions.${list}[${i}] (${rule})`);
+          });
+        }
       }
-      return found.length
-        ? warn('settings paths are machine-independent',
-          `${found.length} path(s) name this machine: ${found.join('; ')} — write them as "$CLAUDE_PROJECT_DIR/..." so the workspace can move`)
-        : null;
+      if (!found.length && !ruleFound.length) return null;
+      const parts = [];
+      if (found.length) parts.push(`${found.length} path(s) name this machine: ${found.join('; ')} — write them as "$CLAUDE_PROJECT_DIR/..." so the workspace can move`);
+      if (ruleFound.length) parts.push(`${ruleFound.length} permission rule(s) name this machine: ${ruleFound.join('; ')} — write them relative to the project (./keys/**, or /keys/** anchored at the project root) so they still protect it on any machine`);
+      return warn('settings paths are machine-independent', parts.join('; and '));
     },
   },
 

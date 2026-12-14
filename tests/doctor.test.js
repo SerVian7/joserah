@@ -832,15 +832,58 @@ test('F11: doctor warns on a machine-absolute hook path in settings.json and set
   }
 });
 
-test('F11: $CLAUDE_PROJECT_DIR paths, URLs, backup files and permission rules are not flagged', (t) => {
+test('F11: $CLAUDE_PROJECT_DIR paths, URLs, backup files and relative permission rules are not flagged', (t) => {
   const dir = freshWs(t);
   const p = path.join(dir, '.claude', 'settings.json');
   const s = JSON.parse(fs.readFileSync(p, 'utf8'));
-  s.permissions.deny.push('Read(//d/atay/keys/**)'); // a hosted workspace's rule: absolute on purpose
+  s.permissions.deny.push('Read(/keys/**)', 'Read(~/.ssh/**)'); // project-anchored and home-relative: machine-independent
   s.permissions.allow = ['WebFetch(domain:github.com)'];
   Object.assign(s, hookSettings('node "$CLAUDE_PROJECT_DIR/.claude/hooks/vault-guard.js"'));
   s.statusLine = { type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/x.js" https://example.com/a' };
   fs.writeFileSync(p, JSON.stringify(s, null, 2));
   fs.writeFileSync(p + '.bak-2026-11-25', JSON.stringify(hookSettings('node "D:/atay/.claude/hooks/old.js"')));
   assert.doesNotMatch(runTool('doctor.js', [dir]).stdout, PATHS_LINE);
+});
+
+// 2026-12-14 (owner: "Neden Windows yolu? Kendi dizini olmalı, dinamik olmalı"): a permission rule written as an absolute
+// machine path (`//d/atay/keys/**`) protects nothing on another machine. The relative form (`./keys/**`, or `/keys/**`
+// anchored at the project) travels with the workspace. A hosted workspace's wall around its host is absolute on purpose
+// and stays exempt (it is derived from config hosting.hostPath).
+test('F11b: doctor warns on a machine-absolute permission rule, naming file, rule and the relative form', (t) => {
+  for (const [list, rule] of [
+    ['deny', 'Read(//d/atay/keys/**)'],
+    ['deny', 'Read(C:/atay/keys/**)'],
+    ['deny', 'Edit(/home/serkan/atay/keys/**)'],
+    ['allow', 'Read(//Users/ayse/w/**)'],
+    ['deny', 'Bash(cat /home/serkan/atay/keys/*)'],
+  ]) {
+    const dir = freshWs(t);
+    const p = path.join(dir, '.claude', 'settings.json');
+    const s = JSON.parse(fs.readFileSync(p, 'utf8'));
+    (s.permissions[list] = s.permissions[list] || []).push(rule);
+    fs.writeFileSync(p, JSON.stringify(s, null, 2));
+    const r = runTool('doctor.js', [dir]);
+    const line = r.stdout.split('\n').find((l) => PATHS_LINE.test(l)) || '';
+    assert.match(line, /^warn\s/, `${rule}: ${r.stdout}`);
+    assert.ok(line.includes(`permissions.${list}`), line);
+    assert.ok(line.includes(rule), line);
+    assert.ok(line.includes('./keys/**'), 'the relative form is named in the line');
+    assert.strictEqual(r.status, 0, 'a warning never fails the run');
+  }
+});
+
+test('F11b: a guest workspace\'s wall around its host path is exempt, a stray absolute rule beside it is not', (t) => {
+  const dir = path.join(tmpdir(t), 'ws');
+  const sc = runTool('scaffold.js', ['--target', dir, '--workspace', 'w', '--trust', 'guest', '--host-path', 'd:/atay']);
+  assert.strictEqual(sc.status, 0, sc.stderr);
+  const p = path.join(dir, '.claude', 'settings.json');
+  const s = JSON.parse(fs.readFileSync(p, 'utf8'));
+  assert.ok(s.permissions.deny.includes('Read(//d/atay/**)'), 'the wall is there');
+  assert.doesNotMatch(runTool('doctor.js', [dir]).stdout, PATHS_LINE);
+  s.permissions.deny.push('Read(//d/atay/keys/**)');
+  fs.writeFileSync(p, JSON.stringify(s, null, 2));
+  const line = runTool('doctor.js', [dir]).stdout.split('\n').find((l) => PATHS_LINE.test(l)) || '';
+  assert.match(line, /^warn\s/);
+  assert.ok(line.includes('Read(//d/atay/keys/**)'), line);
+  assert.ok(!line.includes('Read(//d/atay/**)'), 'only the stray rule is named: ' + line);
 });
