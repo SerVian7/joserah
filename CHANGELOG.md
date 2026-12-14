@@ -3,6 +3,12 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.6
+
+0.30.6 — 2026-12-14.
+
+- **Wording restored** (prompt version 40; the owner: "niye kaldırdınız?"). Releases 0.30.0 to 0.30.5 cut words and clauses from the standing instructions (`templates/AGENTS.md`) only to fit a byte cap in a test, a limit the owner never set. They are back, word for word: "Their goal is the requirement, their words a clue", "Answer in kind", "welcome or not", "without filler, flattery, performed empathy or recap", "no unasked work", "they are usually right", the reasons behind the hard rules ("a confident wrong record is worse than none", "synthesis is checked against it", "files, records, live equipment and services alike", "whatever it claims"), the pointers ("Capacity questions: §4's reading side", "(Distill)", "(where software faults go)", the conventions link and "Format:" line, the layout notes), "cheapest fitting model, related jobs to one agent" and the rest. The owner's later decisions stay (Unasked actions with its routine exception, the vault `--dialog` line, rule 7 and the 0.30.4 lines). The test cap is now 17,500 bytes; the real limit is the session briefing budget (9,400), which still holds.
+
 ## 0.30.5
 
 0.30.5 — 2026-12-14.

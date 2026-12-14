@@ -30,9 +30,9 @@ test('AGENTS.md: replies answer first, a few lines, no lists or recap unless ask
   assert.match(agents, /Talk short, clear, everyday; never incomplete\.\*\* Answer first, a few lines, no lists or recap unless asked/);
 });
 
-test('AGENTS.md stays within 15600 bytes', () => {
+test('AGENTS.md stays within 17500 bytes', () => {
   const n = fs.statSync(path.join(ROOT, 'templates', 'AGENTS.md')).size;
-  assert.ok(n <= 15600, 'size ' + n);
+  assert.ok(n <= 17500, 'size ' + n);
 });
 
 test('pilot skill holds the screen lines; sentry only points to it', () => {

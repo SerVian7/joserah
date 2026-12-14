@@ -119,7 +119,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, src);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), src.text);
   let cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 39);
+  assert.strictEqual(cfg.promptVersion, 40);
   assert.strictEqual(cfg.promptSha256, prompt.promptSha(src.text));
 
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), 'untouched\n');
@@ -127,7 +127,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, other, { recordOnly: true });
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), 'untouched\n');
   cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 39);
+  assert.strictEqual(cfg.promptVersion, 40);
 });
 
 // ---- refresh-prompt.js -------------------------------------------------------
@@ -262,7 +262,7 @@ test('pluginVersions reads the installed plugin and the marketplace clone, null 
 
 test('prompt v19 carries the claim-line obligations, the role default, the vault, and names no third-party skill', () => {
   const text = fs.readFileSync(TEMPLATE, 'utf8');
-  assert.strictEqual(prompt.readPromptVersion(text), 39);
+  assert.strictEqual(prompt.readPromptVersion(text), 40);
   assert.ok(text.includes('**with the crew on** (the default; off only when `crew` is false)'), '§5 (v31): the crew is on by default (owner, 2026-11-23)');
   assert.ok(text.includes('added in the same turn an agent is started, never later'), '§5 (v24): the agent-working row is added in the same turn (owner, 2026-10-02)');
   assert.ok(text.includes('A page stands on its own — assume the owner reads neither chat nor agent output'), '§5 (v24): pages stand on their own (owner, 2026-10-02)');
@@ -345,13 +345,13 @@ test('prompt v11 carries every behaviour rule the owner put in the native prompt
 // 0.9.0: 231 -> under 200 while taking nineteen rules in). Every addition is
 // defensible on its own, which is exactly how the whole gets worse. CONTRIBUTING
 // names the limit (it moved out of the prompt in v11); this test makes it true.
-// 0.30.0: byte budget 15000 -> 15600 so the owner's feedback guidance (issues #3-#14) fits.
+// 0.30.0: byte budget 15000 -> 15600 (0.30.6: -> 17500, the wording cut only for the cap is back) so the owner's feedback guidance (issues #3-#14) fits.
 test('the shipped prompt stays under the line limit CONTRIBUTING sets', () => {
   const lines = fs.readFileSync(TEMPLATE, 'utf8').split(/\r?\n/);
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
   assert.ok(lines.length < 160, `templates/AGENTS.md is ${lines.length} lines; the limit is 160`);
   const bytes = fs.statSync(TEMPLATE).size;
-  assert.ok(bytes <= 15600, `templates/AGENTS.md is ${bytes} bytes; the budget is 15600 (Voice and Lead load it at every start)`);
+  assert.ok(bytes <= 17500, `templates/AGENTS.md is ${bytes} bytes; the budget is 17500 (Voice and Lead load it at every start)`);
   assert.match(fs.readFileSync(path.join(PLUGIN_ROOT, 'CONTRIBUTING.md'), 'utf8'), /under 160 lines/);
 });
 
