@@ -140,6 +140,7 @@ Slash commands in Claude Code; elsewhere, ask for the skill by name.
 | `/joserah:orchestrate` | Hand work to background agents, brief them, check what comes back |
 | `/joserah:handoff` | End a session with a note the next one can continue from without re-deciding anything |
 | `/joserah:feedback` | Send the developer an anonymised note when Joserah itself misbehaves |
+| `/joserah:pilot` | Screen work on an interface no API reaches: a supervisor steers a fast decision model where its API key is configured, otherwise a light agent drives the screen itself |
 | `/joserah:joserah-connect` | Pair with an assistant on another machine, send and read messages and files |
 | `/joserah:onepw-install`, `onepw-add-key`, `onepw-research`, `onepw-secrets` | Team SSH keys and secrets in a shared 1Password vault, never printed |
 
