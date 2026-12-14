@@ -52,10 +52,13 @@ Six runs, same model and prompts, crew off vs on; details and caveats: [measurem
   date: 2026-12-09
   by: owner
   source: owner, 2026-12-09: one default only, with Voice on Sonnet; CHANGELOG.md Unreleased
-- [decision] Haiku -> only short, bounded jobs (Sentry, including screen and KVM driving); a Haiku role carries `autoCompactWindow: 100000`
+- ~~[decision] Haiku -> only short, bounded jobs (Sentry, including screen and KVM driving); a Haiku role carries `autoCompactWindow: 100000`~~ (screen and KVM driving superseded 2026-12-14 by the line below)
   date: 2026-12-09
   by: owner
   source: owner, 2026-12-09: Haiku costs more once its context passes 100k tokens; CHANGELOG.md Unreleased
+- [decision] Haiku -> only short, bounded jobs (Sentry: watch duty, and the light driver only in pilot's no-API fallback); a Haiku role carries `autoCompactWindow: 100000`. Screen and KVM work goes through the pilot skill
+  date: 2026-12-14
+  by: owner, 2026-12-14: "SİL … KVM skill'inde ihtiyacımız olan bir şeyler var mı diye bakmadan soruyor … uzatma."
 - [decision] Fable -> never in the shipped default and never picked by detection; only a user's own `crew` config line starts it
   date: 2026-12-09
   by: owner

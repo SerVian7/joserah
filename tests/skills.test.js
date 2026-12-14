@@ -341,14 +341,24 @@ test('the four 1Password skills ship with the plugin', () => {
   }
 });
 
-// Owner, 2026-11-18: "Haiku yapsın abi biliyosun. Sonnet yönetsin bunları." Screen work goes to the
-// smallest tier in small jobs, a medium-tier manager checks each against the screenshot.
-test('orchestrate sends screen work to simple-tier workers under a medium-tier manager', () => {
+// Owner, 2026-11-18 ("Haiku yapsın abi... Sonnet yönetsin"), superseded 2026-12-14: screen work goes
+// through the pilot skill (a supervising agent steers a fast decision model; a light agent only as fallback).
+test('orchestrate sends screen work through the pilot skill, not to simple-tier workers', () => {
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(text.includes('**Screen work goes to the simple tier.**'));
-  assert.ok(text.includes('A medium-tier manager splits the job'));
-  assert.ok(text.includes('against the screenshot itself'));
+  assert.ok(text.includes('**Screen work goes through the pilot skill.**'));
+  assert.ok(text.includes('a supervising agent steers a fast decision model'));
+  assert.ok(!text.includes('Screen work goes to the simple tier'));
+  assert.ok(text.includes('against the screen itself'));
   assert.ok(text.includes('The main session never chains screen actions itself'));
+});
+
+test('pilot: a KVM tool\'s direct controls are for non-screen jobs and the no-API fallback only, and the rule names no workspace', () => {
+  const raw = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'pilot', 'SKILL.md'), 'utf8');
+  const text = raw.replace(/\s+/g, ' ');
+  assert.match(text, /direct controls are for non-screen jobs only/);
+  assert.match(text, /media or ISO mounting, firmware, display settings/);
+  assert.match(text, /otherwise the screen is driven only through the decision loop/);
+  assert.doesNotMatch(raw, /serkan|atay|vm100|spine/i);
 });
 
 // 0.25.0 (owner, 2026-11-26, decisions 60/60a): the sweep reads only what changed, by content, and
@@ -446,6 +456,8 @@ test('orchestrate: the Crew table says Voice\'s default, Builder\'s tier, Sentry
   assert.match(row('Builder'), /\| medium \|$/);
   assert.match(row('Sentry'), /screen/i);
   assert.match(row('Sentry'), /KVM/);
+  assert.match(row('Sentry'), /`pilot` skill/);
+  assert.match(row('Sentry'), /no-API fallback/);
   assert.match(row('Sentry'), /simple \|$/);
   assert.match(text.replace(/\s+/g, ' '), /agent that opened a Sentry checks its screen report against a reading of its own before believing it/);
 });

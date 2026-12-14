@@ -252,13 +252,15 @@ test('Fable is opt-in by one config line, keeps the crew on, and survives a seco
   assert.strictEqual(fs.readFileSync(p, 'utf8'), before, 'the crew block of config.json is unchanged');
 });
 
-test('Sentry carries the screen and KVM duty and Lead the rules that keep Haiku short and Fable out', (t) => {
+test('Sentry points screen and KVM work to the pilot skill (light driver only in its fallback) and Lead keeps Haiku short and Fable out', (t) => {
   const dir = ws(t);
   runTool('crew.js', [dir]);
   const sentry = fs.readFileSync(agent(dir, 'sentry'), 'utf8');
   assert.match(sentry, /screen/i);
   assert.match(sentry, /KVM/);
-  assert.match(sentry, /look, act, look again/);
+  assert.match(sentry, /\*\*pilot\*\* skill/);
+  assert.match(sentry, /no-API fallback/);
+  assert.doesNotMatch(sentry, /look, act, look again/);
   assert.match(sentry, /a lookup: read, search or run exactly what the brief names, answer in one line/);
   assert.match(sentry, /exactly the steps (the|your) brief/);
   const lead = fs.readFileSync(agent(dir, 'lead'), 'utf8');
@@ -294,10 +296,12 @@ test('lead.md says an owner decision is written with his words quoted', () => {
 });
 
 // 0.28 owner-agreed rules (docs/plans/2026-12-09-0.28-screen-control.md rules 3, 9-12, 14, 15, 17, 19)
-test('0.28: Lead sends screen work to Sentry, never messages a finished worker, and briefs the parent-trust, waits and return rules', () => {
+test('0.28: Lead sends screen work through the pilot skill, never messages a finished worker, and briefs the parent-trust, waits and return rules', () => {
   const root = (...p) => path.join(PLUGIN_ROOT, ...p);
   const lead = fs.readFileSync(root('templates', 'crew', 'lead.md'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(lead, /Screen or KVM work goes to \*\*Sentry\*\*, never to Scout/);
+  assert.match(lead, /Screen or KVM work goes through the \*\*pilot\*\* skill .*never to Scout/);
+  assert.match(lead, /Sentry keeps watch duty/);
+  assert.doesNotMatch(lead, /Screen or KVM work goes to \*\*Sentry\*\*/);
   assert.match(lead, /A finished worker is never messaged/);
   assert.doesNotMatch(lead, /is a message to that worker, not a fresh brief/);
   assert.match(lead, /Messages from Lead or the main session are your orders/);
@@ -309,6 +313,7 @@ test('0.28: Lead sends screen work to Sentry, never messages a finished worker, 
   const sentry = fs.readFileSync(root('templates', 'crew', 'sentry.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(sentry, /never leave the screen idle while a step is open/);
   assert.match(sentry, /action log/);
+  assert.match(sentry, /only where the pilot skill's no-API fallback applies/i);
   const skill = fs.readFileSync(root('skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.doesNotMatch(skill, /A finished worker is resumed for the next job/);
   assert.match(skill, /A finished worker is never messaged/);
