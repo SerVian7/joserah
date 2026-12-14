@@ -1164,6 +1164,21 @@ test('a single lookup on the main thread gets no reader line; the second does, o
   assert.match(toolCall(ws, s, { tool_name: 'Glob' }).additionalContext, /reader agent/);
 });
 
+// 2026-12-14 (owner): reading what is already on record is Voice's own, before any answer or agent:
+// "ELİNDEKİ BİLGİLERİ ... GİDİP OKUSANA" … "KONU HAKKINDA ARAŞTIRMA AJAN VS BAŞLATABİLMEN İÇİN OKUMAN LAZIM YA".
+test('reading workspace records (markdown, or a search inside the workspace notes) never brings the reader line', (t) => {
+  const ws = hookWs(t);
+  const s = session();
+  assert.strictEqual(toolCall(ws, s, { tool_name: 'Read', tool_input: { file_path: `${ws}/.joserah/knowledge/wiki/entities/spine.md` } }), null);
+  assert.strictEqual(toolCall(ws, s, { tool_name: 'Grep', tool_input: { pattern: 'TJK', path: `${ws}/.joserah/shared` } }), null);
+  const third = toolCall(ws, s, { tool_name: 'Glob', tool_input: { pattern: '*.md', path: `${ws}/.joserah/knowledge` } });
+  assert.doesNotMatch(third.additionalContext, /reader agent/);
+  const s2 = session();
+  toolCall(ws, s2, { tool_name: 'Read', tool_input: { file_path: `${ws}/.joserah/learned.md` } });
+  assert.strictEqual(toolCall(ws, s2, { tool_name: 'Read', tool_input: { file_path: '/etc/hosts' } }), null, 'first real lookup');
+  assert.match(toolCall(ws, s2, { tool_name: 'Grep', tool_input: { pattern: 'x', path: '/srv' } }).additionalContext, /reader agent/);
+});
+
 test('the reader line is not added for Agent or Write, inside a subagent, or with the crew off', (t) => {
   const ws = hookWs(t);
   assert.strictEqual(toolCall(ws, session(), { tool_name: 'Agent' }), null);
