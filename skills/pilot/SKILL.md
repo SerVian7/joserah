@@ -19,6 +19,7 @@ Either missing, or the workspace has no screen tool with a decision loop: do not
 
 1. **The loop works, the pilot supervises.** Queue the goal as a job and let the loop run; never drive by hand. The pilot sets the decision model's goals and reads its log. The pilot is a capable agent, not the light-tier watcher.
 2. **Always know what the loop is doing.** Read its log continuously (state, step, screen, last action, time per step) and report every move you see in it as rule 17 says, not once per return.
+   A step line is logged only after a fresh look at the screen confirms it; a claim from the loop's log or your own plan is checked against a new screenshot first. A screen that has not changed for 30-60 s is acted on (re-queue the goal, or answer with a record), never slept through; the loop asks after its patience (30 s by default, 60 at most).
 3. **Look at the screen only when needed**, every 2-5 s at most while you need it.
 4. **Waiting: sleep 20-30 s, never more than 1 minute.** Do not quit while waiting.
 5. **Answer the loop's questions at once** (state `question`). An unanswered question fails the job. Read the frame, pick, answer.
