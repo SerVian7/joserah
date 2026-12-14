@@ -361,6 +361,16 @@ test('pilot: a KVM tool\'s direct controls are for non-screen jobs and the no-AP
   assert.doesNotMatch(raw, /serkan|atay|vm100|spine/i);
 });
 
+// Owner, 2026-12-14: the pilot reports every step of the decision model, and "." when nothing new happened.
+test('pilot: every step the decision model takes gets a one-line update, "." is the heartbeat, the talking session sends no input', () => {
+  const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'pilot', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(text, /\*\*Update at every step\.\*\*/);
+  assert.match(text, /one-line update for every step/);
+  assert.ok(text.includes('send "." as a heartbeat'));
+  assert.match(text, /silence between steps is a failure/i);
+  assert.match(text, /talking session never sends input to that screen/);
+});
+
 // 0.25.0 (owner, 2026-11-26, decisions 60/60a): the sweep reads only what changed, by content, and
 // makes and keeps the records. The text is what the model follows, so its load-bearing rules are pinned.
 const sweepText = () => fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'sweep', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
