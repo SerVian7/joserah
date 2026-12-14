@@ -3,6 +3,12 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.10
+
+0.30.10 — 2026-12-14.
+
+- **Doctor flags machine-absolute permission rules** (the owner: "Neden Windows yolu? Kendi dizini olmalı, dinamik olmalı."). A deny rule such as `Read(//d/<folder>/keys/**)` protects nothing on another machine; doctor's `settings paths` check now names it and offers the relative form `Read(./keys/**)` that the plugin itself writes. A hosted workspace's wall around its host folder is absolute on purpose and is not flagged.
+
 ## 0.30.9
 
 0.30.9 — 2026-12-14.
