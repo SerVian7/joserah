@@ -65,7 +65,7 @@ here. Only when nothing covers it is it written twice: in full into the workspac
 — names, systems and the case's context stripped, the principle generalised so it would also catch a
 different case, through the same forbidden-words check. A machine or project fact goes to that machine's or
 project's page, not to either. With the crew on, Lead writes it, from the owner's words relayed verbatim;
-with it off, the session that heard the correction does.
+with it off, the session that heard the correction does. A correction is recorded and collected for the day's release; it never triggers its own release.
 
 ## After filing
 

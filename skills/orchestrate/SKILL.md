@@ -374,7 +374,7 @@ A correction or decision from the owner is worked in this order:
 4. **A machine or project fact** goes to that machine's or project's page, not to the rules.
 
 With the crew on, Lead writes all of it; Voice relays the owner's words to Lead verbatim, nothing added or
-narrowed, and writes none of it.
+narrowed, and writes none of it. A correction is recorded and collected for the day's release; it never triggers its own release.
 
 ## A question goes to the person it belongs to
 
