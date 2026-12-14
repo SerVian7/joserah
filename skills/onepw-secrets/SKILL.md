@@ -41,6 +41,8 @@ search, match against or write to any other vault the account can see, unless th
   is ONE item, not one per client program.
 - **Before saving, check the vault for an item that already opens the same server.** If one exists, use it, or tell the person
   what is missing from it. Do not create a second one.
+- **Credentials come from the password manager and are corrected in the existing record, not a new one.**
+- **A rejected password is never re-sent.** A second password prompt may be the confirm box: check before calling it a rejection.
 - **Moving many secrets at once:** first group the entries by the server they open. Compare values in memory, without printing,
   to see which are really the same. Fill addresses from the records, and mark any address not found. Show the person the
   grouped list, and create only after their yes.
