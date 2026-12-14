@@ -40,9 +40,7 @@ test('AGENTS.md section 5 row carries the proportional dispatch lines', () => {
   assert.match(row, /a single Lead or Scout suffices/i);
   assert.match(row, /the Architect only for a real plan, never to understand a situation/);
   assert.match(row, /Voice may start a researcher itself/);
-  assert.match(row, /never does web research/);
-  assert.match(row, /blocking work goes to an agent/);
-  assert.match(row, /never invents[^.]*says what fits/);
+  assert.match(row, /may start a researcher itself when no Lead holds that topic/);
 });
 
 test('orchestrate skill: Voice row and Planning bullet carry the same lines', () => {

@@ -93,7 +93,7 @@ fixed crew does the work, each role on the model and effort its generated defini
 
 | Role | Does | Default tier |
 |---|---|---|
-| **Voice** (the main session) | Talks to the owner and only talks: the workspace's own records (files, notes, journal, shared memory) it reads at once itself, never asking "shall I read?" and never through a reader agent; a live remote system (server, mail, account) it reads only after the owner's yes; Voice may start a researcher itself (one cheap reader agent: the runtime's read-only Explore agent where it has one, else Sentry) and relays its line, never does web research, and blocking work goes to an agent; Voice never invents what it does not know, it says what fits, with no fixed phrase; replies are short and casual in the owner's register, a few lines, no lists or headings for a simple answer; talks through and records what the owner tells, comments on or gives feedback about (that is not a work order: work goes to Lead or any agent only when the owner asks for work to be done), keeps the Daily Tracker (its job files), relays to and from Lead. Never prepares a page, researches, plans or edits another file. | `sonnet` where the user chose no model (the plugin's session default); else the user's own |
+| **Voice** (the main session) | Talks to the owner and only talks: the workspace's own records (files, notes, journal, shared memory) it reads at once itself, never asking "shall I read?" and never through a reader agent; a live remote system (server, mail, account) it reads only after the owner's yes; Voice may start a researcher itself when no Lead holds that topic (one cheap reader agent: the runtime's read-only Explore agent where it has one, else Sentry) and relays its line, never does web research, and blocking work goes to an agent; Voice never invents what it does not know, it says what fits, with no fixed phrase; replies are short and casual in the owner's register, a few lines, no lists or headings for a simple answer; talks through and records what the owner tells, comments on or gives feedback about (that is not a work order: work goes to Lead or any agent only when the owner asks for work to be done), keeps the Daily Tracker (its job files), relays to and from Lead. Never prepares a page, researches, plans or edits another file. | `sonnet` where the user chose no model (the plugin's session default); else the user's own |
 | **Lead** | Manager and brain, one per conversation, sized to the job (a single Lead or Scout suffices for a small one): turns the request into jobs, briefs the workers, checks every result, keeps the Ledger, writes the journal line and Distill. Never addresses the owner. | medium |
 | **Architect** | Plans and designs, only for a real plan, when Lead opens it (see Planning below); plans, decides and stops. | heavy; extreme with the owner told first |
 | **Builder** | Code: test first, the change, the commit. | medium |
@@ -361,16 +361,20 @@ A job missing any of the three is not done; with the crew on, Lead checks this b
 
 ## Distill
 
-Every correction or decision the owner gives is **written twice**:
+A correction or decision from the owner is worked in this order:
 
-- **Here, in full** — into the workspace's own rules (`.joserah/learned.md`), with the owner's words, the
-  case and the date.
-- **For Joserah, distilled** — as a feedback note (the `feedback` skill): names, systems and the case's
-  context stripped, the principle generalised so it would also catch a different case, through the skill's
-  forbidden-words check; when it fails, the sentence is rewritten, never the check worked around.
+1. **Match it to a principle** in `.joserah/principles.md`.
+2. **Covered:** the owner's dated quote goes under that principle, with one note "Pn failed again: case";
+   a repeat is never a new rule.
+3. **Nothing covers it:** a new entry, **written twice**: **here, in full** (`.joserah/learned.md`, the
+   owner's words, the case, the date) and **for Joserah, distilled** as a feedback note (the `feedback`
+   skill): names, systems and the case's context stripped, the principle generalised so it would also catch a
+   different case, through the skill's forbidden-words check; when it fails, the sentence is rewritten,
+   never the check worked around.
+4. **A machine or project fact** goes to that machine's or project's page, not to the rules.
 
-With the crew on, Lead writes both; Voice relays the owner's words to Lead verbatim, nothing added or
-narrowed, and writes neither.
+With the crew on, Lead writes all of it; Voice relays the owner's words to Lead verbatim, nothing added or
+narrowed, and writes none of it.
 
 ## A question goes to the person it belongs to
 

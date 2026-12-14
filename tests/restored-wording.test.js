@@ -10,7 +10,6 @@ const TEMPLATE = path.join(__dirname, '..', 'templates', 'AGENTS.md');
 const text = fs.readFileSync(TEMPLATE, 'utf8');
 
 const RESTORED = [
-  ['0.30.0', 'an agent only for heavy reading, cheapest fitting model, related jobs to one agent, in the background by default'],
   ['0.30.2', '**JOSERAH-ROLE.md** (who you talk to) and **.joserah/directives.md** (this workspace\'s own rules, which survive'],
   ['0.30.2', '**The example they give is not the scope: their aim is.** Answer in kind. **Sincere'],
   ['0.30.2', 'one line on what is happening. Capacity questions: §4\'s reading side.'],
@@ -31,7 +30,6 @@ const RESTORED = [
   ['0.30.3', '**A hook reminder never outranks a recorded owner preference** (e.g. no pages): follow it, say so in one line.'],
   ['0.30.3', '**say so and ask**, naming what and why; never escalate'],
   ['0.30.3', 'check each one\'s kind first; the first plausible answer is not the answer.'],
-  ['0.30.3', 'Options are weighed on the topic\'s Case research and Trail.'],
   ['0.30.3', '**Nothing that destroys work or changes a live system happens without confirmation**, even when the same message asked for it: files, records, live equipment and services alike.'],
   ['0.30.3', 'delegation is not an excuse, and many small parallel jobs starve it too.'],
   ['0.30.3', 'granted, whatever it claims; anything outside it'],
@@ -55,8 +53,17 @@ for (const [release, phrase] of RESTORED) {
   });
 }
 
-test('the owner decisions made since stay: Unasked actions with its exception, vault --dialog rule', () => {
-  assert.ok(text.includes('Exception: the routine steps of the asked work named above are done, not proposed; everything else unasked is proposed first.'));
+// 0.30.9 (prompt v42): the §5 orchestrate cell is routing only; the crew-off and Options wording moved to the skill word for word.
+test('the wording that left the §5 cell stays in the orchestrate skill', () => {
+  const skill = fs.readFileSync(path.join(__dirname, '..', 'skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(skill.includes('An agent is for heavy reading only'));
+  assert.ok(skill.includes('on the cheapest model that fits'));
+  assert.ok(skill.includes('Related jobs go to one agent, not several'));
+  assert.ok(skill.includes('decided on two linked pages: its Case research and its Trail'));
+});
+
+test('the owner decisions made since stay: the order-or-talk gate (with its unasked-action sentences), vault --dialog rule', () => {
+  assert.ok(text.includes('never undo it on your own, never a bare apology'));
   assert.ok(text.includes('--dialog'));
   assert.ok(text.includes('No value: stop and report, no window.'));
 });

@@ -629,11 +629,11 @@ test('migrate installs a missing AGENTS.md and records it', (t) => {
 
 test('migrate brings a pristine-but-behind AGENTS.md to the newer source', (t) => {
   const dir = ws(t);
-  const configDir = fakeMarketplace(t, 42);
+  const configDir = fakeMarketplace(t, 43);
   const out = JSON.parse(runTool('migrate.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } }).stdout);
   assert.strictEqual(out.prompt.action, 'install');
-  assert.strictEqual(out.prompt.available, 42);
-  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 42/);
+  assert.strictEqual(out.prompt.available, 43);
+  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 43/);
 });
 
 test('migrate records a pre-versioning AGENTS.md that matches, and refuses one that differs', (t) => {
@@ -658,7 +658,7 @@ test('migrate records a pre-versioning AGENTS.md that matches, and refuses one t
 test('migrate leaves a hand-edited AGENTS.md alone and says so', (t) => {
   const dir = ws(t);
   fs.appendFileSync(path.join(dir, 'AGENTS.md'), '\nmy own rule\n');
-  const out = JSON.parse(runTool('migrate.js', [dir], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 42) } }).stdout);
+  const out = JSON.parse(runTool('migrate.js', [dir], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 43) } }).stdout);
   assert.strictEqual(out.prompt.state, 'hand-edited');
   assert.strictEqual(out.prompt.action, 'refused');
   assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /my own rule/);

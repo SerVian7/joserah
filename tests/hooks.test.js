@@ -348,13 +348,13 @@ test('session-brief says nothing about updates when prompt and plugin are curren
 
 test('session-brief refreshes a pristine-but-behind AGENTS.md on the spot and says so', (t) => {
   const dir = hookWs(t);
-  const configDir = fakeMarketplace(t, 42);
+  const configDir = fakeMarketplace(t, 43);
   const r = runHook('session-brief.js', dir, undefined, configDir);
   assert.strictEqual(r.status, 0, r.stderr);
-  assert.match(r.stdout, /\[update\] The standing instructions were refreshed to prompt v42 \(was v\d+\)/);
-  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 42/);
+  assert.match(r.stdout, /\[update\] The standing instructions were refreshed to prompt v43 \(was v\d+\)/);
+  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 43/);
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, '.joserah', 'config.json'), 'utf8'));
-  assert.strictEqual(cfg.promptVersion, 42);
+  assert.strictEqual(cfg.promptVersion, 43);
   // Second start: current now, nothing to say.
   const again = runHook('session-brief.js', dir, undefined, configDir);
   assert.doesNotMatch(again.stdout, /\[update\]/);
@@ -363,9 +363,9 @@ test('session-brief refreshes a pristine-but-behind AGENTS.md on the spot and sa
 test('session-brief leaves a hand-edited AGENTS.md alone and only reports the newer prompt', (t) => {
   const dir = hookWs(t);
   fs.appendFileSync(path.join(dir, 'AGENTS.md'), '\nmy own rule\n');
-  const r = runHook('session-brief.js', dir, undefined, fakeMarketplace(t, 42));
+  const r = runHook('session-brief.js', dir, undefined, fakeMarketplace(t, 43));
   assert.strictEqual(r.status, 0, r.stderr);
-  assert.match(r.stdout, /\[update\] Prompt v42 is available but this workspace's AGENTS\.md was hand-edited/);
+  assert.match(r.stdout, /\[update\] Prompt v43 is available but this workspace's AGENTS\.md was hand-edited/);
   assert.match(r.stdout, /joserah:update/);
   assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /my own rule/);
 });

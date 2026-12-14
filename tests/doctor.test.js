@@ -509,9 +509,9 @@ test('doctor fails a hand-edited AGENTS.md and does not call it behind', (t) => 
 
 test('doctor fails a pristine AGENTS.md when the marketplace clone carries a newer prompt', (t) => {
   const dir = freshWs(t);
-  const r = runTool('doctor.js', [dir], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 42) } });
+  const r = runTool('doctor.js', [dir], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 43) } });
   assert.strictEqual(r.status, 1);
-  assert.match(r.stdout, /FAIL\s+prompt \(AGENTS\.md\) current\s+— v\d+, marketplace clone has v42 — run: node tools\/refresh-prompt\.js/);
+  assert.match(r.stdout, /FAIL\s+prompt \(AGENTS\.md\) current\s+— v\d+, marketplace clone has v43 — run: node tools\/refresh-prompt\.js/);
   assert.doesNotMatch(r.stdout, /--force/);
 });
 

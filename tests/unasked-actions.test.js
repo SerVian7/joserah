@@ -1,35 +1,44 @@
 'use strict';
-// 0.30.2: the owner's "unasked actions" rule is carried verbatim in templates/AGENTS.md section 2,
-// right after the "Do the right thing; do not ask for it" bullet.
+// 0.30.9 (prompt v42, root cause of 2026-12-14): the three §2 bullets that each tested "may I act" in their
+// own way ("Never leave them holding a question", "Do the right thing; do not ask for it", "Unasked actions")
+// became one gate, placed first in §2. Rule 8.2 is untouched: deleting, overwriting or a live system still
+// needs a yes, even when the same message asked for it.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const text = fs.readFileSync(path.join(__dirname, '..', 'templates', 'AGENTS.md'), 'utf8');
+const s2 = text.slice(text.indexOf('## 2. '), text.indexOf('## 3. '));
+const bullets = s2.split('\n').filter((l) => l.startsWith('- **'));
 
-const RULE = 'Anything the assistant would do that the owner did not ask for is first proposed, with what it gives. '
-  + 'If it was already done and the owner objects, the assistant says it should have been proposed, '
-  + 'says concretely what it gives, and leaves it in place until the owner accepts or rejects it. '
-  + 'It never undoes it on its own and never answers with a bare apology.';
-
-test('the unasked-actions rule is present, word for word', () => {
-  assert.ok(text.includes(RULE), 'the owner\'s text must be present exactly');
-  assert.ok(text.includes('**Unasked actions.** ' + RULE), 'headed as a section 2 bullet');
+test('the gate is the first thing in section 2, once, in four lines', () => {
+  assert.ok(bullets[0].startsWith('- **Order or talk: decide this first, on every message.**'));
+  assert.ok(bullets[1].startsWith('- **Inside an order, finish it without asking:**'));
+  assert.ok(bullets[2].startsWith('- **Outside an order, propose it with what it gives.**'));
+  assert.ok(bullets[3].startsWith('- **A turn ends when the answer is given.**'));
+  assert.strictEqual(text.split('Order or talk: decide this first').length - 1, 1);
 });
 
-test('the unasked-actions rule sits in section 2, next to the "Do the right thing" bullet', () => {
-  const s2 = text.indexOf('## 2. ');
-  const s3 = text.indexOf('## 3. ');
-  const right = text.indexOf('- **Do the right thing; do not ask for it.**');
-  const rule = text.indexOf('- **Unasked actions.**');
-  assert.ok(s2 >= 0 && right > s2 && right < s3, 'Do the right thing bullet in section 2');
-  assert.ok(rule > right && rule < s3, 'unasked-actions bullet in section 2, after it');
-  const between = text.slice(right, rule).split('\n').filter((l) => l.startsWith('- '));
-  assert.ok(between.length <= 2, 'adjacent bullet (at most the right-thing bullet itself in between)');
+test('talk is not a work order: it gets words only', () => {
+  assert.match(bullets[0], /Everything else is talk, not a work order/);
+  assert.match(bullets[0], /Talk gets words only: nothing is started, stopped, changed, sent to an agent or added to the Tracker\./);
+  assert.match(bullets[0], /Unsure which it is: one short question\./);
 });
 
-test('the "Do the right thing" bullet keeps its meaning', () => {
-  assert.ok(text.includes('A routine, reversible step that follows from the request (a commit, a push of your own work to its own remote, a backup, a note in your own folder) is done, then reported in one line.'));
-  assert.ok(text.includes('A question the owner has to answer for routine work is a cost, not a courtesy.'));
+test('inside an order every step is finished; rule 8.2 still holds, word for word', () => {
+  assert.ok(bullets[1].includes('every step it needs, through its commit, push, release and install, is done and reported in one line; rule 8.2 still holds for deleting, overwriting or a live system.'));
+  assert.ok(text.includes('2. **Nothing that destroys work or changes a live system happens without confirmation**, even when the same message asked for it: files, records, live equipment and services alike. Read the state, say what will change, wait for a yes.'));
+});
+
+test('the three older tests for "may I act" are gone', () => {
+  assert.ok(!text.includes('do not ask for it'));
+  assert.ok(!text.includes('A routine, reversible step that follows from the request'));
+  assert.ok(!text.includes('Never leave them holding a question'));
+  assert.ok(!text.includes('A turn ends with what was done'));
+  assert.ok(!text.includes('not a work order: talk it through, record it'), 'the clause moved up from the §5 cell');
+});
+
+test('the outside-an-order line keeps the owner\'s sentences on an objected action', () => {
+  assert.match(bullets[2], /Already done and the owner objects: say concretely what it gives and leave it in place until they accept or reject it; never undo it on your own, never a bare apology\./);
 });

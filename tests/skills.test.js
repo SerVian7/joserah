@@ -198,7 +198,7 @@ test('AGENTS.md keeps the routines inline and sends the rest to orchestrate in t
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'AGENTS.md'), 'utf8');
   const row = text.split('\n').find((l) => l.startsWith('|') && l.includes('`orchestrate`'));
   assert.match(row, /always inline/);
-  assert.match(row, /in the background by default/);
+  assert.match(fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8'), /in the background by default/);
   assert.doesNotMatch(row, /None of these is trivial|more than a couple of files/, 'the pressure to delegate a lookup');
   const method = text.slice(text.indexOf('## 6.'), text.indexOf('## 7.'));
   assert.doesNotMatch(method, /anything more goes through/, '§6 restated the old threshold');
@@ -279,7 +279,7 @@ test('feedback carries Distill', () => {
   assert.match(d, /correction or decision/);
   assert.match(d, /learned\.md/);
   assert.match(d, /alongside/);
-  assert.match(d, /Lead writes (both|the note)/);
+  assert.match(d, /Lead writes (it|both|the note)/);
   assert.match(d, /crew/);
 });
 
@@ -300,10 +300,8 @@ test('orchestrate: the chat gives a warm full-sentence summary; rows and items n
   assert.doesNotMatch(text, /Chat carries one line and the link/);
   const agents = fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'AGENTS.md'), 'utf8');
   const row = agents.split('\n').find((l) => l.startsWith('|') && l.includes('`orchestrate`'));
-  assert.match(row, /warm, full-sentence summary/);
   assert.doesNotMatch(row, /what waits on the owner, what comes next/);
   assert.match(agents, /It repeats nothing the page shows, only what it cannot \(the answer, a result asked for\)\./);
-  assert.match(row, /names its topic with one sentence of background/);
   assert.doesNotMatch(row, /chat carries one line and the link/);
 });
 

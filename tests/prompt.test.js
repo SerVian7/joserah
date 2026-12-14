@@ -119,7 +119,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, src);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), src.text);
   let cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 41);
+  assert.strictEqual(cfg.promptVersion, 42);
   assert.strictEqual(cfg.promptSha256, prompt.promptSha(src.text));
 
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), 'untouched\n');
@@ -127,7 +127,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, other, { recordOnly: true });
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), 'untouched\n');
   cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 41);
+  assert.strictEqual(cfg.promptVersion, 42);
 });
 
 // ---- refresh-prompt.js -------------------------------------------------------
@@ -143,15 +143,15 @@ test('refresh-prompt: a current workspace is left alone (action none)', (t) => {
 
 test('refresh-prompt: installs a newer prompt from the marketplace clone and records it', (t) => {
   const dir = freshWs(t);
-  const configDir = fakeMarketplace(t, 42);
+  const configDir = fakeMarketplace(t, 43);
   const r = runTool('refresh-prompt.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } });
   assert.strictEqual(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.strictEqual(out.action, 'install');
   assert.strictEqual(out.source.kind, 'marketplace');
-  assert.strictEqual(out.source.version, 42);
-  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 42/);
-  assert.strictEqual(readCfg(dir).promptVersion, 42);
+  assert.strictEqual(out.source.version, 43);
+  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 43/);
+  assert.strictEqual(readCfg(dir).promptVersion, 43);
   // Second run: nothing left to do.
   const again = JSON.parse(runTool('refresh-prompt.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } }).stdout);
   assert.strictEqual(again.action, 'none');
@@ -160,19 +160,19 @@ test('refresh-prompt: installs a newer prompt from the marketplace clone and rec
 test('refresh-prompt --dry-run reports the install without writing', (t) => {
   const dir = freshWs(t);
   const before = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
-  const r = runTool('refresh-prompt.js', [dir, '--dry-run'], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 42) } });
+  const r = runTool('refresh-prompt.js', [dir, '--dry-run'], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 43) } });
   assert.strictEqual(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.strictEqual(out.action, 'install');
   assert.strictEqual(out.dryRun, true);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), before);
-  assert.notStrictEqual(readCfg(dir).promptVersion, 42);
+  assert.notStrictEqual(readCfg(dir).promptVersion, 43);
 });
 
 test('refresh-prompt refuses a hand-edited AGENTS.md with exit 2, and --force replaces it keeping the old text', (t) => {
   const dir = freshWs(t);
   fs.appendFileSync(path.join(dir, 'AGENTS.md'), '\nmy own rule\n');
-  const configDir = fakeMarketplace(t, 42);
+  const configDir = fakeMarketplace(t, 43);
   const refused = runTool('refresh-prompt.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } });
   assert.strictEqual(refused.status, 2, refused.stdout + refused.stderr);
   const out = JSON.parse(refused.stdout);
@@ -187,7 +187,7 @@ test('refresh-prompt refuses a hand-edited AGENTS.md with exit 2, and --force re
   assert.match(f.saved, /^AGENTS\.md\.replaced-\d{4}-\d{2}-\d{2}$/);
   assert.match(fs.readFileSync(path.join(dir, f.saved), 'utf8'), /my own rule/);
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /my own rule/);
-  assert.strictEqual(readCfg(dir).promptVersion, 42);
+  assert.strictEqual(readCfg(dir).promptVersion, 43);
 });
 
 test('refresh-prompt on a pre-versioning workspace: byte-identical is recorded, different is refused', (t) => {
@@ -262,24 +262,25 @@ test('pluginVersions reads the installed plugin and the marketplace clone, null 
 
 test('prompt v19 carries the claim-line obligations, the role default, the vault, and names no third-party skill', () => {
   const text = fs.readFileSync(TEMPLATE, 'utf8');
-  assert.strictEqual(prompt.readPromptVersion(text), 41);
-  assert.ok(text.includes('**with the crew on** (the default; off only when `crew` is false)'), '§5 (v31): the crew is on by default (owner, 2026-11-23)');
-  assert.ok(text.includes('added in the same turn an agent is started, never later'), '§5 (v24): the agent-working row is added in the same turn (owner, 2026-10-02)');
-  assert.ok(text.includes('A page stands on its own — assume the owner reads neither chat nor agent output'), '§5 (v24): pages stand on their own (owner, 2026-10-02)');
-  assert.ok(text.includes('messages are in English, one line plus a file path'), '§5 (v33): agents talk English, one line plus a path (owner, 2026-12-09)');
+  assert.strictEqual(prompt.readPromptVersion(text), 42);
+  // 0.30.9 (prompt v42): the §5 orchestrate cell is routing only; the crew default, the Tracker and page rules live in the skill.
+  const orch = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
+  assert.ok(orch.includes('On by default (owner, 2026-11-23)'), 'skill (v31): the crew is on by default (owner, 2026-11-23)');
+  assert.ok(orch.includes('Write the `run` file in the same turn the work starts'), 'skill (v24): the agent-working row is added in the same turn (owner, 2026-10-02)');
+  assert.ok(orch.includes('A page stands on its own.** Assume the owner reads neither the chat nor the agent'), 'skill (v24): pages stand on their own (owner, 2026-10-02)');
+  assert.ok(orch.includes('Messages are one line plus a file path'), 'skill (v33): agents talk English, one line plus a path (owner, 2026-12-09)');
   assert.ok(text.includes('learned.md · principles.md ·'), '§4 (v33): the layout names principles.md, written by sweep');
   assert.ok(text.includes('See the `handoff` skill.'), '§5 (v33): the session-end row names the handoff skill');
-  assert.match(text, /own records it reads at once itself, a live remote system after the owner's yes\. A single Lead or Scout suffices/, '§5 (v35): own records read at once, a live system after a yes, proportional dispatch (owner, 2026-12-14)');
-  assert.ok(text.includes('state `run`/`you`/`wait`/`plan`/`done`'), '§5 (v30): explicit Daily Tracker states');
-  assert.ok(text.includes('one small JSON file per job in `.joserah/desk/jobs/`, written whole with no read first'), '§5 (v30): the Tracker is job files (owner, 2026-10-13)');
+  assert.match(text, /reads the workspace's own records at once and a live remote system after the owner's yes.*a single Lead or Scout suffices/, '§5 (v42): own records read at once, a live system after a yes, proportional dispatch (owner, 2026-12-14)');
+  assert.match(orch, /`run` \(an agent[^\n]*`you`[^\n]*`wait`[^\n]*`plan`[^\n]*`done`/, 'skill (v30): explicit Daily Tracker states');
+  assert.ok(orch.includes('written whole') && orch.includes('no read first'), 'skill (v30): the Tracker is job files, written whole (owner, 2026-10-13)');
   assert.ok(text.includes('is already a `you` job file there, linked to the page where it is decided — never only in chat.'), '§2 (v20): what is left for the owner is a Daily Tracker row at once (owner, 2026-10-01)');
   assert.ok(!text.includes('the reply ends with its link'), '§2 (v31): no reply ends with the Tracker link by default (owner, 2026-11-17)');
   assert.ok(text.includes('While a Daily Tracker is open, whatever you leave for the owner'), '§2 (v31): the Tracker line keeps the job-file rule');
   assert.ok(text.includes('shows it on sale now'), '§2 (v19): a product is proposed only when on sale now (owner, 2026-10-01)');
   assert.ok(text.includes('only recorded brand assets, a missing brand decision left out and listed'), '§2 (v19): brand elements never improvised (owner, 2026-10-01)');
   assert.ok(text.includes('also goes into its base — template, updater — in the same turn, unasked'), '§5 (v19): a shape correction reaches the base (owner, 2026-10-01)');
-  assert.ok(text.includes('**Do the right thing; do not ask for it.**'), '§2 (v15): act, then report (owner, 2026-09-30)');
-  assert.ok(text.includes('A question the owner has to answer for routine work is a cost, not a courtesy.'), '§2 (v15)');
+  assert.ok(text.includes('**Inside an order, finish it without asking:**'), '§2 (v42): inside an order, act, then report (owner, 2026-09-30)');
   assert.ok(text.includes('`workspace backup`, `shared memory <name>` or `project <name>` — and the remote it went to.'), '§2 (v15): the push names its target');
   assert.ok(text.includes("A shared-memory push waits for the owner's yes on its push notice; with `sharedMemoryAutoPush` true, push, report its file list in one line, and ask only when something is genuinely problematic."), '§2 (v21): the shared-memory push asks, unless sharedMemoryAutoPush');
   assert.ok(text.includes('| A commit or push lands in a project | The `[project]` line tells you'), '§5 (v17): project records keep up with their repos (owner via ctrl, 2026-09-30)');
@@ -294,7 +295,7 @@ test('prompt v19 carries the claim-line obligations, the role default, the vault
   assert.ok(text.includes('say it asks for the value and echoes nothing'), 'rule 3 (v13): the owner types a secret in their own terminal');
   assert.ok(text.includes('a Joserah Vault window opens on their screen, they type the value there, you never see it'), 'rule 3 (v18): the assistant runs --set when local (owner, 2026-09-30)');
   assert.ok(text.includes('Over SSH or a remote session the window cannot open'), 'rule 3 (v18): remote falls back to the terminal');
-  assert.ok(text.includes('asked about progress, ask the worker'), '§5 (v13): progress is asked, not guessed');
+  assert.ok(orch.includes('ask the worker'), 'skill (v13): progress is asked, not guessed');
   assert.ok(text.includes('$(node .joserah/tools/secret.js <name>)'), 'rule 3: embedded use only');
   assert.match(text, /\[measurement\|calculation\|decision\|estimate\]/);
   assert.match(text, /the measurement speaks/);
@@ -313,7 +314,7 @@ test('prompt v11 carries every behaviour rule the owner put in the native prompt
   const text = fs.readFileSync(TEMPLATE, 'utf8');
   const rules = {
     // A — character, toward the owner
-    A3: 'the one thing they must do',
+    A3: 'A turn ends when the answer is given',
     A4: 'Filing is not reporting',
     A5: 'never an internal label',
     A6: 'version numbers, tool names',
@@ -341,18 +342,56 @@ test('prompt v11 carries every behaviour rule the owner put in the native prompt
   }
 });
 
-// The file grew by accumulation twice and was cut twice (0.4.0: 235 -> 201;
-// 0.9.0: 231 -> under 200 while taking nineteen rules in). Every addition is
-// defensible on its own, which is exactly how the whole gets worse. CONTRIBUTING
-// names the limit (it moved out of the prompt in v11); this test makes it true.
-// 0.30.0: byte budget 15000 -> 15600 (0.30.6: -> 17500, the wording cut only for the cap is back) so the owner's feedback guidance (issues #3-#14) fits.
+// The file grew by accumulation twice and was cut twice (0.4.0, 0.9.0), then cut again only to fit a
+// byte cap (0.30.0-0.30.5), a limit the owner never set. CONTRIBUTING names the line limit; bytes are no
+// design tool: words are never cut to fit a number. What keeps the prompt coherent is the pair checks below.
 test('the shipped prompt stays under the line limit CONTRIBUTING sets', () => {
   const lines = fs.readFileSync(TEMPLATE, 'utf8').split(/\r?\n/);
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
   assert.ok(lines.length < 160, `templates/AGENTS.md is ${lines.length} lines; the limit is 160`);
-  const bytes = fs.statSync(TEMPLATE).size;
-  assert.ok(bytes <= 17500, `templates/AGENTS.md is ${bytes} bytes; the budget is 17500 (Voice and Lead load it at every start)`);
   assert.match(fs.readFileSync(path.join(PLUGIN_ROOT, 'CONTRIBUTING.md'), 'utf8'), /under 160 lines/);
+});
+
+// 0.30.9 (root cause of 2026-12-14, R2/R7/R8/R10): a rule and its counter-rule in the same file made every
+// correction overcorrect the other. No shipped instruction file may hold both sides of a pair.
+function shippedTexts() {
+  const out = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.(md|js)$/.test(e.name)) out.push([path.relative(PLUGIN_ROOT, f), fs.readFileSync(f, 'utf8').replace(/\s+/g, ' ')]);
+    }
+  };
+  for (const d of ['templates', 'skills', 'hooks', 'agents']) if (fs.existsSync(path.join(PLUGIN_ROOT, d))) walk(path.join(PLUGIN_ROOT, d));
+  return out;
+}
+const PAIRS = {
+  // R2: three tests for "may I act" (routine/reversible, asked/unasked, destructive/live). One gate: an order is finished; rule 8.2 stays.
+  R2: [/do not ask for it|A routine, reversible step that follows from the request/, /even when the same message asked for it/],
+  // R7: a worker told "no progress messages" with no place for progress, against "a silent agent is not used".
+  R7: [/Return only when done or blocked on a decision; no progress messages\./, /time-stamped line to your `?\.progress`? file/],
+  // R8: two channels written into a worker's brief (Lead, and the main session) against one driver per job.
+  R8: [/Messages from Lead or the main session are your/, /Voice may start a researcher itself|the main session opens parallel builders/],
+  // R10: "a turn ends with the next step, every turn" against "a few lines" and "a single `.`".
+  R10: [/A turn ends with what was done, the one thing they must do/, /Answer first, a few lines/],
+};
+for (const [id, [a, b]] of Object.entries(PAIRS)) {
+  test(`no shipped file holds both sides of ${id}`, () => {
+    const both = shippedTexts().filter(([, s]) => a.test(s) && b.test(s)).map(([f]) => f);
+    assert.deepStrictEqual(both, [], `both sides of ${id} in: ${both.join(', ')}`);
+  });
+}
+// A side that may not stand at all, whatever the file beside it says.
+test('R2/R7/R8: the losing side of each pair is gone everywhere', () => {
+  const bad = [];
+  for (const [f, s] of shippedTexts()) {
+    if (/Do the right thing; do not ask for it/.test(s)) bad.push(`${f}: "do not ask for it" (R2)`);
+    if (/no progress messages(?! to anyone)/.test(s)) bad.push(`${f}: a bare "no progress messages" (R7)`);
+    if (/Messages from Lead or the main session are your/.test(s)) bad.push(`${f}: a second order channel (R8)`);
+    if (/may start a researcher itself(?! when no Lead holds that topic)/.test(s)) bad.push(`${f}: Voice may start a researcher with no bound (R8)`);
+  }
+  assert.deepStrictEqual(bad, []);
 });
 
 // 0.7.0: the role file and the workspace's directives are injected at session
@@ -371,16 +410,19 @@ test('the prompt does not send a session to open the two layers it is already gi
 
 // 0.18.0 (owner, 2026-10-05): the crew. §5 carries one clause each; the detail
 // lives in the orchestrate skill.
-test('v27: crew clauses in §5', () => {
+test('v27: crew clauses: §5 routes, the orchestrate skill carries the rules', () => {
   const t = fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'AGENTS.md'), 'utf8');
+  const o = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.ok(Number(/^<!-- joserah:prompt-version (\d+) -->/.exec(t)[1]) >= 27, 'v27 or later');
   assert.match(t, /the main session only talks/);
-  assert.match(t, /report page, the Tracker job file set to done, and one journal line/);
-  assert.match(t, /a bare link is not a report/);
   assert.match(t, /written twice/);
-  assert.match(t, /completion notice .*relayed to Lead verbatim/);
-  assert.match(t, /Ledger/);
-  assert.match(t, /devMode/);
-  assert.match(t, /first person/);
+  // 0.30.9: the rest left the §5 cell (routing only); each rule still lives in the skill.
+  assert.match(o, /report page|The report\*\* — a page that stands on its own/);
+  assert.match(o, /the job's file is overwritten with state done/);
+  assert.match(o, /A bare repository, commit or file link is not a report/);
+  assert.match(o, /completion notice that reaches Voice goes to Lead verbatim/);
+  assert.match(o, /Ledger/);
+  assert.match(o, /devMode/);
+  assert.match(o, /first person/);
   assert.ok(t.split('\n').length < 160);
 });
