@@ -32,6 +32,7 @@ Either missing, or the workspace has no screen tool with a decision loop: do not
 13. **Clear stale jobs without pressing keys.** A job stuck on an open question cannot be cancelled: answer it with a record that only waits, then cancel it. Do not use keys to unstick it.
 14. **Browsers only in dev mode.** Every browser opened is started with a remote-debugging port. Drive only the browser the owner named; check which browser and machine a debug port reaches first.
 15. **Already in a menu that holds what the owner asked about:** have it read there at once, do not offer.
+16. **A KVM tool's direct controls are for non-screen jobs only** (media or ISO mounting, firmware, display settings) and for the no-API fallback above; otherwise the screen is driven only through the decision loop.
 
 ## Brief template for the pilot (5-10 lines)
 

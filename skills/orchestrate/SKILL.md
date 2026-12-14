@@ -49,11 +49,12 @@ message on the same topic instead of a fresh brief. Truly independent pieces may
 each with its own files; rule 6 (the machine's capacity) bounds how many. Near ~300k of context the
 main session leaves a handoff and a new chat continues.
 
-**Screen work goes to the simple tier.** Work on a screen (a KVM, a BIOS, an installer, a remote
-desktop: screenshots, key presses, clicks) runs on the smallest model that can do it, one small job
-per worker, with a small context and no blocking waits. A medium-tier manager splits the job, briefs
-those workers, checks each report against the screenshot itself, and keeps the running state in one
-file. The main session never chains screen actions itself (owner, 2026-11-18).
+**Screen work goes through the pilot skill.** Work on a screen (a KVM, a BIOS, an installer, a remote
+desktop: screenshots, key presses, clicks) uses the `pilot` skill: a supervising agent steers a fast
+decision model through the workspace's screen tool where its API is configured; otherwise a light agent
+drives the screen directly (the skill's fallback), one small job at a time with no blocking waits. Whoever
+opens it checks each report against the screen itself. The main session never chains screen actions itself
+(owner, 2026-11-18; the small-tier rule of that day is superseded by pilot).
 
 ### A manager for a wave
 
@@ -97,7 +98,7 @@ fixed crew does the work, each role on the model and effort its generated defini
 | **Architect** | Plans and designs, only for a real plan, when Lead opens it (see Planning below); plans, decides and stops. | heavy; extreme with the owner told first |
 | **Builder** | Code: test first, the change, the commit. | medium |
 | **Scout** | Research, reading, sweeps, report pages (Case research, Trail, Wrap content). | medium |
-| **Sentry** | Watch duty: mail checks, an outside event, a polled state; and screen work through the workspace's screen or KVM tool (look, act, look again; BIOS keys; watching a boot), exactly the steps briefed. Reports what it saw and stops. The agent that opened a Sentry checks its screen report against a reading of its own before believing it. | simple |
+| **Sentry** | Watch duty: mail checks, an outside event, a polled state. Screen or KVM work goes through the `pilot` skill; a Sentry drives a screen only as the light agent of pilot's no-API fallback, exactly the steps briefed. Reports what it saw and stops. The agent that opened a Sentry checks its screen report against a reading of its own before believing it. | simple |
 
 - **Who talks to whom.** Owner ↔ Voice ↔ Lead ↔ workers. A worker never addresses Voice or the owner.
   Any worker may open sub-workers under the same brief template and rules, and answers for them.
@@ -106,7 +107,7 @@ fixed crew does the work, each role on the model and effort its generated defini
   for every later job; one at a time. Near ~300k of context Lead brings its Ledger fully up to date and says
   so; Voice opens a fresh Lead whose brief is the Ledger's path. A finished worker is never messaged (a message
   resumes it outside Lead's record): the next job on its topic is a fresh brief.
-- **Models.** Defaults, set once for the whole crew: lead `opus`, architect `opus`, builder `sonnet`, scout `sonnet`, sentry `haiku`; the main session `sonnet` where the user chose none. Lead may pass a cheaper model for a simple job, never a dearer one than the role's. `haiku` only for a short, bounded job (a check, a poll, a screen step), never for a job whose context will grow long. `fable` only where the workspace's config names it (`"crew": { "architect": { "model": "fable" } }`): it can bill the user's paid credits, so it is never part of a default and Lead never passes `fable` on its own.
+- **Models.** Defaults, set once for the whole crew: lead `opus`, architect `opus`, builder `sonnet`, scout `sonnet`, sentry `haiku`; the main session `sonnet` where the user chose none. Lead may pass a cheaper model for a simple job, never a dearer one than the role's. `haiku` only for a short, bounded job (a check, a poll), never for a job whose context will grow long. `fable` only where the workspace's config names it (`"crew": { "architect": { "model": "fable" } }`): it can bill the user's paid credits, so it is never part of a default and Lead never passes `fable` on its own.
 - **Messages are one line plus a file path**; the work lives in files. Between agents: English, complete, the fewest words. Material goes into a file and the message carries its path, never the content. The owner's own words are quoted as he said them. Worker → Lead and Lead → Voice:
   `done · <result> · <report path or link>`; Lead's start line `started: <role> <job> · agent <id> · <model> <effort> · <log path>`;
   something only the owner can settle `owner · <decision|sign-in|connection|approval>: <what> · <link>`.
