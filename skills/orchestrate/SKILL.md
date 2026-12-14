@@ -50,9 +50,9 @@ each with its own files; rule 6 (the machine's capacity) bounds how many. Near ~
 main session leaves a handoff and a new chat continues.
 
 **Screen work goes through the pilot skill.** Work on a screen (a KVM, a BIOS, an installer, a remote
-desktop: screenshots, key presses, clicks) uses the `pilot` skill: a supervising agent steers a fast
-decision model through the workspace's screen tool where its API is configured; otherwise a light agent
-drives the screen directly (the skill's fallback), one small job at a time with no blocking waits. Whoever
+desktop: screenshots, key presses, clicks) uses the `pilot` skill: a capable supervising agent drives the
+screen itself with the screen or KVM tools (a fast decision model is an opt-in beta, off unless the
+`pilot.decisionModel` setting is on), one small job at a time with no blocking waits. Whoever
 opens it checks each report against the screen itself. The main session never chains screen actions itself
 (owner, 2026-11-18; the small-tier rule of that day is superseded by pilot).
 
@@ -98,7 +98,7 @@ fixed crew does the work, each role on the model and effort its generated defini
 | **Architect** | Plans and designs, only for a real plan, when Lead opens it (see Planning below); plans, decides and stops. | heavy; extreme with the owner told first |
 | **Builder** | Code: test first, the change, the commit. | medium |
 | **Scout** | Research, reading, sweeps, report pages (Case research, Trail, Wrap content). | medium |
-| **Sentry** | Watch duty: mail checks, an outside event, a polled state. Screen or KVM work goes through the `pilot` skill; a Sentry drives a screen only as the light agent of pilot's no-API fallback, exactly the steps briefed. Reports what it saw and stops. The agent that opened a Sentry checks its screen report against a reading of its own before believing it. | simple |
+| **Sentry** | Watch duty: mail checks, an outside event, a polled state. Screen or KVM work goes through the `pilot` skill; a Sentry drives a screen only as the light driver a brief expressly names, exactly the steps briefed. Reports what it saw and stops. The agent that opened a Sentry checks its screen report against a reading of its own before believing it. | simple |
 
 - **Who talks to whom.** Owner ↔ Voice ↔ Lead ↔ workers. A worker never addresses Voice or the owner.
   Any worker may open sub-workers under the same brief template and rules, and answers for them.

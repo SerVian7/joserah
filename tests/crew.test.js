@@ -252,14 +252,14 @@ test('Fable is opt-in by one config line, keeps the crew on, and survives a seco
   assert.strictEqual(fs.readFileSync(p, 'utf8'), before, 'the crew block of config.json is unchanged');
 });
 
-test('Sentry points screen and KVM work to the pilot skill (light driver only in its fallback) and Lead keeps Haiku short and Fable out', (t) => {
+test('Sentry points screen and KVM work to the pilot skill (light driver only when a brief names it) and Lead keeps Haiku short and Fable out', (t) => {
   const dir = ws(t);
   runTool('crew.js', [dir]);
   const sentry = fs.readFileSync(agent(dir, 'sentry'), 'utf8');
   assert.match(sentry, /screen/i);
   assert.match(sentry, /KVM/);
   assert.match(sentry, /\*\*pilot\*\* skill/);
-  assert.match(sentry, /no-API fallback/);
+  assert.match(sentry, /expressly names you the light driver/);
   assert.doesNotMatch(sentry, /look, act, look again/);
   assert.match(sentry, /a lookup: read, search or run exactly what the brief names, answer in one line/);
   assert.match(sentry, /exactly the steps (the|your) brief/);
@@ -313,7 +313,7 @@ test('0.28: Lead sends screen work through the pilot skill, never messages a fin
   const sentry = fs.readFileSync(root('templates', 'crew', 'sentry.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(sentry, /never leave the screen idle while a step is open/);
   assert.match(sentry, /action log/);
-  assert.match(sentry, /only where the pilot skill's no-API fallback applies/i);
+  assert.match(sentry, /only where a brief expressly names you the light driver/i);
   const skill = fs.readFileSync(root('skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.doesNotMatch(skill, /A finished worker is resumed for the next job/);
   assert.match(skill, /A finished worker is never messaged/);

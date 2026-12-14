@@ -1,45 +1,53 @@
 ---
 name: pilot
-description: Use when screen work is to be done on an interface no API reaches (a PC behind a KVM, a BIOS, an installer, a VM desktop, a browser page) and a supervising agent must steer a fast decision model through it, or, where no decision model is configured, that agent drives the screen itself - or when such a job is running and the owner updates it, asks where it stands, or a stale job is in the way.
+description: Use when screen work is to be done on an interface no API reaches (a PC behind a KVM, a BIOS, an installer, a VM desktop, a browser page) and a supervising agent drives it - or when such a job is running and the owner updates it, asks where it stands, or a stale job is in the way.
 ---
 
 # pilot
 
-Screen work on an interface no API reaches. A supervising agent (the pilot, a capable agent, not a light-tier watcher) drives text and firmware screens itself, key by key, reading every frame. For fast visual loops it starts a fast **decision model** as its own script: the model runs in a loop through the workspace's screen tool, and after every action it takes its own screenshot to confirm the result. The pilot sets the decision model's goals and reads its log. Which decision model is the user's choice: any fast one they hold an API key for.
+Screen work on an interface no API reaches. A supervising agent (the pilot, a capable agent, not a light-tier watcher) drives every screen itself, key by key, reading every frame: screenshot, read, one action, verify on a fresh screenshot, one-line milestone. That is the default and needs no setup beyond the screen or KVM tools the runtime offers.
 
-Why the rules are what they are: the decision model sees one frame at a time and knows nothing of the machine, the task, the keys of this screen or the last minute. The owner is far from the machine, cannot see its screen, and often nobody stands beside it. So the pilot is the model's guard and the owner's only eyes; a machine left off, frozen or driven by a loop nobody watches costs the owner a trip.
+A fast **decision model** that runs the loop for the pilot exists as an opt-in **beta**. It is **off by default**; the owner turns it on with one setting (below). With the setting absent or not `true` the pilot never queues a job for it, and the screen tool refuses one.
+
+Why the rules are what they are: the owner is far from the machine, cannot see its screen, and often nobody stands beside it. So the pilot is the owner's only eyes; a machine left off, frozen or driven by a loop nobody watches costs the owner a trip.
 
 ## When pilot applies
 
-Any screen no API reaches. The script additionally needs a decision-model API: the screen tool's decision client reads its API key from the workspace vault (look for the key's name in the vault's name list, never print a value), and the screen tool answers a list of interfaces that shows the one the owner means. Either missing, the quota out, or no screen tool with a decision loop: no script, and the pilot drives every screen itself the way it drives text screens: screenshot, read, one key, verify on a fresh screenshot, one-line milestone, with whatever screen or KVM tools the runtime offers (status first, then a screenshot to see what it drives). Whoever wants the faster way supplies the API key.
+Any screen no API reaches. Check the KVM or screen tool first (status, then a screenshot to see what it drives), with whatever screen or KVM tools the runtime offers; their own instructions say how to use them.
+
+## The setting (beta decision model)
+
+`.joserah/config.json`, key `pilot.decisionModel`: `{"pilot": {"decisionModel": true}}` turns the beta on. Absent, `false` or anything else is off. Read it before the first job; do not guess. It also needs a decision-model API the screen tool can use (the screen tool's own description says which key it reads from the workspace vault; look in the vault's name list, never print a value). Missing key or quota out: the setting does not help, the pilot drives the screen itself.
 
 ## Who drives which screen
 
 One hand on a screen at a time: the pilot or its script, never both, and never the talking session.
 
-**Text and firmware screens are the pilot's.** A BIOS or UEFI setup, a boot menu, a bootloader, a text installer, a console and any screen that stands still until a key arrives. A KVM tool's direct controls are the pilot's own hands on text and firmware screens and serve non-screen jobs (media or ISO mounting, firmware, display settings); where a decision model is configured, a fast visual loop is driven only through the decision loop. Check the KVM's status first (this machine's KVM, video and input link both), then: read the screen's own key legend, send one key or one known key path, take a fresh frame, send the next. Known key paths go in one batch; an unknown screen gets one key, then a frame. Move fast: such a screen needs no model between you and it. One milestone line per screen.
+**By default the pilot drives every screen.** A BIOS or UEFI setup, a boot menu, a bootloader, an installer, a console, a desktop, a browser page, a player. A KVM tool's direct controls are the pilot's own hands; they also serve non-screen jobs (media or ISO mounting, firmware, display settings). Check the KVM's status first (this machine's KVM, video and input link both), then: read the screen's own key legend, send one key or one known key path, take a fresh frame, send the next. Known key paths go in one batch; an unknown screen gets one key, then a frame. Move fast: a screen that stands still until a key arrives needs no model between the pilot and it. One milestone line per screen.
 
-**Fast visual loops are the script's.** Where the screen moves faster than the pilot can look, or the work is many quick look-and-click steps (a desktop app, a player, an ad, a long graphical wizard), queue the step as a job for the decision model and stop pressing keys yourself until that job has ended.
+**With the setting on (beta), fast visual loops may be the script's.** Where the screen moves faster than the pilot can look, or the work is many quick look-and-click steps (a desktop app, a player, an ad, a long graphical wizard), the pilot may queue the step as a job for the decision model and stop pressing keys itself until that job has ended. Text and firmware screens stay the pilot's. The pilot may always drive any screen itself.
 
-## The decision model is the pilot's script
+## The decision model (beta, setting on only)
 
-One machine (one interface) has one pilot at a time; many machines have many pilots in parallel. The decision-model loop is not a service: it is the pilot's own script. The pilot starts it, carries it, and it ends when the pilot ends.
+A supervising agent starts the decision model as its own script: the model runs in a loop through the workspace's screen tool (`screen_job`, `screen_wait`, `screen_answer`, `screen_cancel`), and after every action it takes its own screenshot to confirm the result. The pilot sets the decision model's goals and reads its log. It sees one frame at a time and knows nothing of the machine, the task, the keys of this screen or the last minute, so the pilot guards it.
+
+One machine (one interface) has one pilot at a time; many machines have many pilots in parallel. The loop is not a service: it is the pilot's own script. The pilot starts it, carries it, and it ends when the pilot ends.
 
 - **Start:** list the interface first. Another pilot's job running or queued there: do not start, report it in one line. Clear stale jobs before starting new ones, without pressing keys; one job at a time on a screen (a job stuck on an open question is answered with a record that only waits, then cancelled).
 - **Carry:** every job carries the pilot's own label, the same on all its jobs. No turn ends while a job of yours is queued, running or asking.
 - **End:** before your turn ends for any reason (done, blocked, stopped, your own error), cancel every job under your label, see the interface idle, and write "worker ended, <interface> idle" as your last progress line.
-- **Pilot mode:** where the screen tool runs in pilot mode (`SCREEN_PILOT=1`) it is your own child process: its jobs end with your session, and a second pilot on the same machine is refused naming the holder (do not retry, report it).
+- **Pilot mode:** where the screen tool runs in its pilot mode it is your own child process: its jobs end with your session, and a second pilot on the same machine is refused naming the holder (do not retry, report it).
 - **Shared process:** where the loop still runs in a shared process, nothing ends your job when you die, so the End step is yours without exception and whoever opened you clears your label if you vanish. Do the End step in both modes.
 
-## Guarding the script
+Guarding it:
 
 1. **Tell it the screen.** For every screen it will pass it needs four things that are not on the frame: the kind of interface and its keyboard layout, the keys and controls that work here, the target on this screen, and the end state that shows the step is done. Give them through the job's goal, its values and the record you answer with (only the parameters the screen tool's own schema gives).
 2. **Watch it.** Set the loop's patience to 30 s (never above 60). Wait in turns of 20 s at most, never quit while waiting; on each return read the log line (state, step, screen, last action) and take one bounded look at the screen. Answer the loop's questions at once; an unanswered question fails the job. While it runs, keys come only from the loop.
-3. **Restart it when it is stuck.** A stall on a script screen: answer the open question with a record, or cancel and queue the step again with a sharper goal. The same screen stalling a second time: end the job and do the step another way, with the pilot's own keys if the screen stands still.
+3. **Restart it when it is stuck.** A stall on a script screen: answer the open question with a record, or cancel and queue the step again with a sharper goal. The same screen stalling a second time: end the job and do the step with your own keys.
 
 ## On every screen, whoever drives
 
-- **No screen sits over 30 s.** A screen unchanged for 30 s while a step is open is a stall, and ending it is the pilot's job now: the next key, or the restart above. Never the same input a third time. "Wait" is right only when the frame shows something moving, and your line names it.
+- **No screen sits over 30 s.** A screen unchanged for 30 s while a step is open is a stall, and ending it is the pilot's job now: the next key (or, with the beta script, the restart above). Never the same input a third time. "Wait" is right only when the frame shows something moving, and your line names it.
 - **Every claimed step is verified on a fresh screenshot.** A key sent or a log line says what was sent, not what happened. Before a step is logged or reported, take a new frame after the action and read the result on it: checked on screen, not guessed. A typed command is read back on the frame before Enter; keyboard layouts differ.
 - **Never read big outputs.** No full status or screenshot dumps into your own context: one frame with a size limit or region, the wait line, a progress tail.
 
@@ -75,12 +83,12 @@ Routine options are the pilot's: anything the roadmap, the checklist or the brie
 - **On an owner update: pass it to the running pilot;** the talking session never stops or restarts it for a detail. The pilot changes the goal, the values or the record itself, and restarts the loop from the roadmap position only when the way of working changed.
 - **Already in a menu that holds what the owner asked about:** have it read there at once, do not offer.
 - **A rejected password is never sent again** by any route; report it and ask for the right one. Secrets go only by vault name; passwords follow `onepw-secrets` (a second password prompt may be the confirm box: check before calling it a rejection).
-- **Browsers only in dev mode.** Every browser opened is started with a remote-debugging port. Drive only the browser the owner named; check which browser and machine a debug port reaches first. The pilot drives a dev-mode browser itself over its debug port (a decision script only if needed).
+- **Browsers only in dev mode.** Every browser opened is started with a remote-debugging port. Drive only the browser the owner named; check which browser and machine a debug port reaches first. The pilot drives a dev-mode browser itself over its debug port.
 
 ## For whoever opens a pilot
 
 - One pilot per machine: list the interface before opening one.
-- A pilot that is stopped, killed or ends without its "worker ended, <interface> idle" line has left its script behind: in the same step, list the interface and cancel every job under its label. No new pilot starts before the interface is idle.
+- A pilot that is stopped, killed or ends without its "worker ended, <interface> idle" line may have left a beta script behind: in the same step, list the interface and cancel every job under its label. No new pilot starts before the interface is idle.
 - Check its report against a reading of your own before relaying it. A stalled pilot is fixed or replaced; nobody takes its keys.
 
 ## Brief template for the pilot
@@ -88,7 +96,7 @@ Routine options are the pilot's: anything the roadmap, the checklist or the brie
 ```
 Job: pilot <task> on <interface>; you are this machine's only pilot. Roadmap, shaped to how this owner did it before: 1 <step>, 2 <step>, ... We are at step N.
 Screens: <for each screen on the way: kind of interface, keys, target settings>. Values: <names; secrets by vault name>.
-Rules: use the pilot skill. You drive text and firmware screens yourself (KVM keys, a frame after every key). The decision model is your script for fast visual loops only: you start it, it ends with you. Your label <label>, patience 30 s; before you end, cancel your jobs and log "worker ended, <interface> idle".
+Rules: use the pilot skill. You drive every screen yourself (a frame after every key). <Only if the owner turned the decision-model beta on: it is your script for fast visual loops, you start it, it ends with you; your label <label>, patience 30 s; before you end, cancel your jobs and log "worker ended, <interface> idle".>
 Rules: verify every step on a fresh frame; no screen over 30 s; restart, never shut down; routine options are yours. <the owner's own limits, in their words>
 Rules: an OS install starts with the pre-install checklist.
 Done when: <end state visible on the screen>, final frame read by you.
