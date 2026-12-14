@@ -342,24 +342,33 @@ test('the four 1Password skills ship with the plugin', () => {
 });
 
 // Owner, 2026-11-18 ("Haiku yapsın abi... Sonnet yönetsin"), superseded 2026-12-14: screen work goes
-// through the pilot skill (a supervising agent steers a fast decision model; a light agent only as fallback).
+// through the pilot skill (a supervising agent drives the screen itself; the decision model is an opt-in beta, off by default; a light agent only when a brief names it).
 test('orchestrate sends screen work through the pilot skill, not to simple-tier workers', () => {
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   assert.ok(text.includes('**Screen work goes through the pilot skill.**'));
-  assert.ok(text.includes('a supervising agent steers a fast decision model'));
+  assert.ok(text.includes('a capable supervising agent drives the screen itself'));
+  assert.ok(text.includes('an opt-in beta, off unless the `pilot.decisionModel` setting is on'));
   assert.ok(!text.includes('Screen work goes to the simple tier'));
   assert.ok(text.includes('against the screen itself'));
   assert.ok(text.includes('The main session never chains screen actions itself'));
 });
 
-// Owner, 2026-12-14 (live run): the pilot drives text and firmware screens itself; the decision loop is for fast visual loops.
-test('pilot: a KVM tool\'s direct controls are the pilot\'s hands on text and firmware screens, the decision loop drives fast visual loops, and the rule names no workspace', () => {
+// Owner, 2026-12-14 (live run, "Sonnet daha iyi çalıştı karar modelinden ... karar modelini beta'da bırakalım ... İsteyen açsın"):
+// the pilot drives every screen itself; the decision model is an opt-in beta, off by default, one setting turns it on.
+test('pilot: the pilot drives every screen itself by default, the decision model is a beta behind pilot.decisionModel, and the rule names no workspace, tool or device', () => {
   const raw = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'pilot', 'SKILL.md'), 'utf8');
   const text = raw.replace(/\s+/g, ' ');
-  assert.match(text, /direct controls are the pilot's own hands on text and firmware screens/);
+  assert.match(text, /direct controls are the pilot's own hands/);
   assert.match(text, /media or ISO mounting, firmware, display settings/);
-  assert.match(text, /a fast visual loop is driven only through the decision loop/);
+  assert.match(text, /\*\*By default the pilot drives every screen\.\*\*/);
+  assert.match(text, /opt-in \*\*beta\*\*\. It is \*\*off by default\*\*/);
+  assert.match(text, /`\.joserah\/config\.json`, key `pilot\.decisionModel`: `\{"pilot": \{"decisionModel": true\}\}` turns the beta on\. Absent, `false` or anything else is off/);
+  assert.match(text, /With the setting on \(beta\), fast visual loops may be the script's/);
+  assert.match(text, /The pilot may always drive any screen itself/);
+  assert.doesNotMatch(text, /a fast visual loop is driven only through the decision loop/);
+  assert.doesNotMatch(text, /decision model is configured/);
   assert.doesNotMatch(raw, /serkan|atay|vm100|spine/i);
+  assert.doesNotMatch(raw, /gemini|glkvm|mcp__|hid_connected|shutdown \/r|SCREEN_PILOT/i);
 });
 
 // Owner, 2026-12-14: the pilot reports every step of the decision model, and "." when nothing new happened.
@@ -468,7 +477,7 @@ test('orchestrate: the Crew table says Voice\'s default, Builder\'s tier, Sentry
   assert.match(row('Sentry'), /screen/i);
   assert.match(row('Sentry'), /KVM/);
   assert.match(row('Sentry'), /`pilot` skill/);
-  assert.match(row('Sentry'), /no-API fallback/);
+  assert.match(row('Sentry'), /light driver a brief expressly names/);
   assert.match(row('Sentry'), /simple \|$/);
   assert.match(text.replace(/\s+/g, ' '), /agent that opened a Sentry checks its screen report against a reading of its own before believing it/);
 });
