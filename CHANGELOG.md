@@ -3,6 +3,13 @@
 What changed for someone who already has a workspace, newest first. Run `/joserah:update` after
 any of them.
 
+## 0.30.7
+
+0.30.7 — 2026-12-14.
+
+- **A state is said only from a reading of it** (prompt version 41; the owner: "WIREGUARD AÇIKMIMŞ NYİE DEDİN?", "DOĞRULAMADAN SÖYLEDİĞİN ŞEYLERİ NİYESÖYLEDİN?"). The standing instructions now say that on/off, running, reachable, which route and what access are stated only from a reading of that state; a name in a list or an address range is a clue, checked with one command first or called unknown.
+- **A promise is recorded.** When the assistant promises the owner to change, it writes that down in the same turn without being asked (the owner: "NOT BİLE ALMADIN Kİ ... SÖZ VERİYORSUN BİRDE").
+
 ## 0.30.6
 
 0.30.6 — 2026-12-14.

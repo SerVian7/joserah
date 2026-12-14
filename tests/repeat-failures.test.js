@@ -66,3 +66,13 @@ test('AGENTS.md rule 3: a vault window only when the owner is asked in that mess
   assert.match(agents, /ask them in that message to type it, then run `node \.joserah\/tools\/secret\.js --set <scope>\.<system>\.<field> --dialog`/);
   assert.match(agents, /No value: stop and report, no window\./);
 });
+
+// 0.30.7: owner, 2026-12-14: a tunnel called "up" from a service name in a listing; an AWS route and access claimed, never read.
+test('AGENTS.md: a state is said only from a reading of that state; a clue is checked first or "bilmiyorum"-style unknown', () => {
+  assert.match(agents, /A state \(on\/off, running, reachable, which route, what access\) is said only from a reading of that state/);
+  assert.match(agents, /a name in a list or an address range is a clue: check it with one command first, or say it is unknown/);
+});
+
+test('AGENTS.md: a promise to the owner is recorded in the same turn, unasked', () => {
+  assert.match(agents, /A promise to change is recorded in the same turn, unasked/);
+});
