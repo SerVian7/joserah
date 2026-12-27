@@ -108,9 +108,8 @@ briefs **Architect** (plans), **Builder** (code), **Scout** (research and report
 
 Builder, Scout and Sentry start without `CLAUDE.md`; the session-start hook gives them your
 directives and a digest of the hard rules. Override a role with
-`"crew": { "<role>": { "model": "...", "effort": "..." } }`; your block is kept on update. **Fable is
-never on by default**, because it bills paid usage credits. To run the Architect on it, set
-`"crew": { "architect": { "model": "fable" } }` and run `/joserah:update`.
+`"crew": { "<role>": { "model": "...", "effort": "..." } }`; your block is kept on update. Run `/joserah:update` after
+the change.
 
 ## Shared memory
 

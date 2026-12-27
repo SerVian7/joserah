@@ -236,23 +236,23 @@ test('Haiku only for short bounded jobs: Sentry is the one default, and a Haiku 
   assert.doesNotMatch(fs.readFileSync(agent(dir, 'sentry'), 'utf8'), /autoCompactWindow/);
 });
 
-test('Fable is opt-in by one config line, keeps the crew on, and survives a second generate (what /joserah:update runs)', (t) => {
-  assert.strictEqual(resolveCrew({ crew: { architect: { model: 'fable' } } }).enabled, true);
+test('a model set by one config line keeps the crew on and survives a second generate (what /joserah:update runs)', (t) => {
+  assert.strictEqual(resolveCrew({ crew: { architect: { model: 'sonnet' } } }).enabled, true);
   const dir = ws(t);
   runTool('crew.js', [dir]);
   assert.match(fs.readFileSync(agent(dir, 'architect'), 'utf8'), /\nmodel: opus\n/, 'an older stamped file says opus');
   const p = path.join(dir, '.joserah', 'config.json');
-  const cfg = JSON.parse(fs.readFileSync(p, 'utf8')); cfg.crew = { architect: { model: 'fable' } };
+  const cfg = JSON.parse(fs.readFileSync(p, 'utf8')); cfg.crew = { architect: { model: 'sonnet' } };
   fs.writeFileSync(p, JSON.stringify(cfg, null, 2));
   const before = fs.readFileSync(p, 'utf8');
   for (let i = 0; i < 2; i++) {
     assert.strictEqual(runTool('crew.js', [dir]).status, 0);
-    assert.match(fs.readFileSync(agent(dir, 'architect'), 'utf8'), /\nmodel: fable\n/);
+    assert.match(fs.readFileSync(agent(dir, 'architect'), 'utf8'), /\nmodel: sonnet\n/);
   }
   assert.strictEqual(fs.readFileSync(p, 'utf8'), before, 'the crew block of config.json is unchanged');
 });
 
-test('Sentry points screen and KVM work to the pilot skill (light driver only when a brief names it) and Lead keeps Haiku short and Fable out', (t) => {
+test('Sentry points screen and KVM work to the pilot skill (light driver only when a brief names it) and Lead keeps Haiku short', (t) => {
   const dir = ws(t);
   runTool('crew.js', [dir]);
   const sentry = fs.readFileSync(agent(dir, 'sentry'), 'utf8');
@@ -265,7 +265,6 @@ test('Sentry points screen and KVM work to the pilot skill (light driver only wh
   assert.match(sentry, /exactly the steps (the|your) brief/);
   const lead = fs.readFileSync(agent(dir, 'lead'), 'utf8');
   assert.match(lead, /`haiku` only for a short, bounded job/);
-  assert.match(lead, /never `fable` unless the workspace's config names it/);
   assert.match(lead, /checks? (its|the) screen report against a reading of (its|your) own before (it )?believ/i);
 });
 

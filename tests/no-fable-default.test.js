@@ -1,7 +1,6 @@
 'use strict';
 require('./hide-windows.js');
-// Fable can bill a user's paid credits without asking, so no shipped default starts it (owner, 2026-12-09):
-// it is switched on only by the user's own `crew` line in .joserah/config.json.
+// Fable is out: no default, no offer, no instruction names it (owner, 2026-12-27; before that, 2026-12-09, it was only never a default).
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -34,8 +33,9 @@ test('no model: frontmatter line in a shipped agent, template or skill names Fab
   }
 });
 
-test('the word does not occur in hooks, tools or the plugin manifests', () => {
-  const all = [...files('hooks', /\.js(on)?$/), ...files('tools', /\.js(on)?$/), ...files('.claude-plugin', /\.json$/)];
+test('the word does not occur in hooks, tools, manifests, skills, templates or the README', () => {
+  const all = [...files('skills', /\.md$/), ...files('templates', /\.(md|json)$/), path.join(PLUGIN_ROOT, 'README.md'),
+    ...files('hooks', /\.js(on)?$/), ...files('tools', /\.js(on)?$/), ...files('.claude-plugin', /\.json$/)];
   for (const f of all) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /fable/i, f);
 });
 

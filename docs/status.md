@@ -59,7 +59,15 @@ Six runs, same model and prompts, crew off vs on; details and caveats: [measurem
 - [decision] Haiku -> only short, bounded jobs (Sentry: watch duty, and the light driver only in pilot's no-API fallback); a Haiku role carries `autoCompactWindow: 100000`. Screen and KVM work goes through the pilot skill
   date: 2026-12-14
   by: owner
-- [decision] Fable -> never in the shipped default and never picked by detection; only a user's own `crew` config line starts it
+- [decision] Fable -> out of the product: no default, no offer, no instruction names it; the best model is Opus 5.6
+  date: 2026-12-27
+  by: owner
+  source: owner, 2026-12-27.
+- [decision] order of stages -> questions, research, plan, design, code plan, code, trial, release; Lead's approval is a step of its own after each from research to trial
+  date: 2026-12-27
+  by: owner
+  source: owner, 2026-12-27; skills/orchestrate/SKILL.md, "The order of stages"
+- ~~[decision] Fable -> never in the shipped default and never picked by detection; only a user's own `crew` config line starts it~~ superseded: out of the product (2026-12-27)
   date: 2026-12-09
   by: owner
   source: owner, 2026-12-09; CHANGELOG.md Unreleased

@@ -17,6 +17,18 @@ test('orchestrate names the eight stages in order', () => {
   assert.match(stages(), /Stages never overlap: none starts before the one before it is finished and Lead has approved it/);
 });
 
+// Owner, 2026-12-27: Lead's approval is named between the stages.
+test("Lead's approval is a step of its own between the stages, written down before the next one opens", () => {
+  const order = [...stages().matchAll(/\| (?:\d )?\*\*([^*]+)\*\* \|/g)].map((m) => m[1]);
+  const L = "Lead's approval";
+  assert.deepStrictEqual(order, ['Questions', 'Research', L, 'Plan', L, 'Design', L, 'Code plan', L, 'Code', L, 'Trial', L, 'Release']);
+  assert.match(stages(), /Lead's approval is a step of its own and is never skipped/);
+  assert.match(stages(), /reads the result itself/);
+  assert.match(stages(), /writes the approval or the refusal in the Ledger/);
+  assert.match(stages(), /Whoever names the order names Lead's approvals with it/);
+  assert.match(flat('templates', 'crew', 'lead.md'), /Your approval is a step of its own between the stages and is never skipped/);
+});
+
 test('Lead asks first: only what the work needs, clear, once, through Voice', () => {
   const row = stages().split(/\| \d \*\*/).find((r) => r.startsWith('Questions**'));
   assert.match(row, /only the questions the work cannot start without/);
@@ -35,8 +47,8 @@ test('plan and code plan: one agent on opus, nothing else runs meanwhile', () =>
 test('Lead may refuse a stage; code files have one owner; the trial is done by others', () => {
   assert.match(stages(), /Lead may refuse the results and open new research/);
   assert.match(stages(), /Lead has it redone/);
-  assert.match(stages(), /each file has one owner/);
-  assert.match(stages(), /Agents who did not write the code/);
+  assert.match(stages(), /Each file has one owner/);
+  assert.match(stages(), /agents who did not write the code/);
 });
 
 test('Voice passes Lead only what the owner wrote as work', () => {

@@ -437,8 +437,7 @@ test('sweep: the working-files pass lists working files, rescues scripts and met
   assert.ok(rule.includes('2b'), 'the never-write-under-imports line points at the working-files pass');
 });
 
-// Owner, 2026-12-09: one default model set; Haiku only for short bounded jobs; Fable only where the user's own config
-// names it. The spec's JSON block, the orchestrate text and the code cannot drift apart.
+// Owner, 2026-12-09: one default model set; Haiku only for short bounded jobs. The spec's JSON block, the orchestrate text and the code cannot drift apart.
 test('the crew spec\'s JSON block equals the shipped defaults', () => {
   const { DEFAULTS } = require('../tools/lib/crew-config');
   const spec = fs.readFileSync(path.join(PLUGIN_ROOT, 'docs', 'specs', '2026-10-05-crew-design.md'), 'utf8');
@@ -451,7 +450,7 @@ test('the crew spec\'s JSON block equals the shipped defaults', () => {
   assert.deepStrictEqual(roles, DEFAULTS);
 });
 
-test('orchestrate: the Models bullet names the haiku rule and the fable opt-in; the crew-off line carries the haiku clause', () => {
+test('orchestrate: the Models bullet names the haiku rule; the crew-off line carries the haiku clause', () => {
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
   const i = text.indexOf('- **Models.**');
   assert.ok(i >= 0, 'a Models bullet');
@@ -459,8 +458,6 @@ test('orchestrate: the Models bullet names the haiku rule and the fable opt-in; 
   assert.match(bullet, /cheaper model for a simple job, never a dearer one/);
   assert.match(bullet, /`haiku` only for a short, bounded job/);
   assert.match(bullet, /never for a job whose context will grow long/);
-  assert.match(bullet, /`fable` only where the workspace's config names it/);
-  assert.match(bullet, /never passes `fable` on its own/);
   assert.match(text, /on the cheapest model that fits \(`haiku` only for a short, bounded job\)/);
 });
 

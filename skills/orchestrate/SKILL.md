@@ -101,7 +101,7 @@ fixed crew does the work, each role on the model and effort its generated defini
   for every later job; one at a time. Near ~300k of context Lead brings its Ledger fully up to date and says
   so; Voice opens a fresh Lead whose brief is the Ledger's path. A finished worker is never messaged (a message
   resumes it outside Lead's record): the next job on its topic is a fresh brief.
-- **Models.** Defaults, set once for the whole crew: lead `opus`, architect `opus`, builder `sonnet`, scout `sonnet`, sentry `haiku`; the main session `sonnet` where the user chose none. Lead may pass a cheaper model for a simple job, never a dearer one than the role's. `haiku` only for a short, bounded job (a check, a poll), never for a job whose context will grow long. `fable` only where the workspace's config names it (`"crew": { "architect": { "model": "fable" } }`): it can bill the user's paid credits, so it is never part of a default and Lead never passes `fable` on its own.
+- **Models.** Defaults, set once for the whole crew: lead `opus`, architect `opus`, builder `sonnet`, scout `sonnet`, sentry `haiku`; the main session `sonnet` where the user chose none. Lead may pass a cheaper model for a simple job, never a dearer one than the role's. `haiku` only for a short, bounded job (a check, a poll), never for a job whose context will grow long.
 - **Messages are one line plus a file path**; the work lives in files. Between agents: English, complete, the fewest words. Material goes into a file and the message carries its path, never the content. The owner's own words are quoted as he said them. Worker → Lead and Lead → Voice:
   `done · <result> · <report path or link>`; Lead's start line `started: <role> <job> · agent <id> · <model> <effort> · <log path>`;
   something only the owner can settle `owner · <decision|sign-in|connection|approval>: <what> · <link>`.
@@ -115,18 +115,27 @@ fixed crew does the work, each role on the model and effort its generated defini
 ### The order of stages
 
 A job that is built and needs a plan runs in these stages (owner, 2026-12-27). Stages never overlap: none starts before
-the one before it is finished and Lead has approved it. Asked where a job stands, Lead names its stage.
+the one before it is finished and Lead has approved it. **Lead's approval is a step of its own and is never skipped**: Lead
+reads the result itself, writes the approval or the refusal in the Ledger with its reason, and only then opens the next
+stage. Whoever names the order names Lead's approvals with it. Asked where a job stands, Lead names its stage, or the
+approval it waits on.
 
-| Stage | Starts when | How |
+| Step | Who | How |
 |---|---|---|
-| 1 **Questions** | the owner orders the job | Lead asks only the questions the work cannot start without: short, clear, in one message, through Voice, never a flood. What the records or his words already answer is not asked. Nothing needed: none is asked. |
-| 2 **Research** | the questions are answered; Lead starts it | Several agents may research at once. Lead may refuse the results and open new research. |
-| 3 **Plan** | Lead has approved the research | One Architect on `opus` writes it; nothing else runs meanwhile. |
-| 4 **Design** | the plan is finished and Lead has approved it | Several agents may do it. Where it falls short, Lead has it redone. |
-| 5 **Code plan** | Lead has approved the design | One Architect on `opus` writes it; nothing else runs meanwhile. |
-| 6 **Code** | the code plan is finished and Lead has approved it | Several agents may write at once; each file has one owner. |
-| 7 **Trial** | the code is finished and Lead has joined the parts | Agents who did not write the code try it. A fault is fixed and tried again. |
-| 8 **Release** | the trial is finished and Lead has approved it | It goes out. |
+| 1 **Questions** | Lead | Once the owner has ordered the job, Lead asks only the questions the work cannot start without: short, clear, in one message, through Voice, never a flood. What the records or his words already answer is not asked. Nothing needed: none is asked. |
+| 2 **Research** | several agents may research at once | Lead starts it when the questions are answered. |
+| **Lead's approval** | Lead | Lead may refuse the results and open new research. Approved: the plan starts. |
+| 3 **Plan** | one agent | One Architect on `opus` writes it; nothing else runs meanwhile. |
+| **Lead's approval** | Lead | Refused: the plan is written again. Approved: the design starts. |
+| 4 **Design** | several agents may do it | They work from the approved plan. |
+| **Lead's approval** | Lead | Where the design falls short, Lead has it redone. Approved: the code plan starts. |
+| 5 **Code plan** | one agent | One Architect on `opus` writes it; nothing else runs meanwhile. |
+| **Lead's approval** | Lead | Refused: the code plan is written again. Approved: the code starts. |
+| 6 **Code** | several agents may write at once | Each file has one owner. |
+| **Lead's approval** | Lead | Lead joins the parts and checks the whole. Approved: the trial starts. |
+| 7 **Trial** | agents who did not write the code | They try it. A fault is fixed and tried again. |
+| **Lead's approval** | Lead | Approved: it is released. |
+| 8 **Release** | Lead | It goes out. |
 
 ### Completion notices
 
