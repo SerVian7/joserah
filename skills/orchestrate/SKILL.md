@@ -105,12 +105,28 @@ fixed crew does the work, each role on the model and effort its generated defini
 - **Messages are one line plus a file path**; the work lives in files. Between agents: English, complete, the fewest words. Material goes into a file and the message carries its path, never the content. The owner's own words are quoted as he said them. Worker → Lead and Lead → Voice:
   `done · <result> · <report path or link>`; Lead's start line `started: <role> <job> · agent <id> · <model> <effort> · <log path>`;
   something only the owner can settle `owner · <decision|sign-in|connection|approval>: <what> · <link>`.
-  Voice → Lead: the owner's request in the owner's words, plus anything only Voice knows; no paraphrase
-  that narrows it. A worker sends nothing between brief and result except one `owner ·` line when blocked.
+  Voice → Lead: only what the owner wrote as work, in the owner's words, nothing added or narrowed; talk,
+  comments and discussion are not passed on. A worker sends nothing between brief and result except one `owner ·` line when blocked.
 - **Status.** Asked how the work is going, Voice asks Lead; Lead answers `done / remaining / minutes` from
   its Ledger, asking a worker only when the Ledger cannot say. Voice relays it and never estimates.
 - **Logs.** Every worker writes its result to `.joserah/desk/crew/YYYY-MM-DD/<role>/HHMM-<slug>.md` before it
   replies; a long job keeps `HHMM-<slug>.progress` beside it. No secret ever lands in a log.
+
+### The order of stages
+
+A job that is built and needs a plan runs in these stages (owner, 2026-12-27). Stages never overlap: none starts before
+the one before it is finished and Lead has approved it. Asked where a job stands, Lead names its stage.
+
+| Stage | Starts when | How |
+|---|---|---|
+| 1 **Questions** | the owner orders the job | Lead asks only the questions the work cannot start without: short, clear, in one message, through Voice, never a flood. What the records or his words already answer is not asked. Nothing needed: none is asked. |
+| 2 **Research** | the questions are answered; Lead starts it | Several agents may research at once. Lead may refuse the results and open new research. |
+| 3 **Plan** | Lead has approved the research | One Architect on `opus` writes it; nothing else runs meanwhile. |
+| 4 **Design** | the plan is finished and Lead has approved it | Several agents may do it. Where it falls short, Lead has it redone. |
+| 5 **Code plan** | Lead has approved the design | One Architect on `opus` writes it; nothing else runs meanwhile. |
+| 6 **Code** | the code plan is finished and Lead has approved it | Several agents may write at once; each file has one owner. |
+| 7 **Trial** | the code is finished and Lead has joined the parts | Agents who did not write the code try it. A fault is fixed and tried again. |
+| 8 **Release** | the trial is finished and Lead has approved it | It goes out. |
 
 ### Completion notices
 
