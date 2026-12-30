@@ -36,7 +36,7 @@ if (!ROOT) process.exit(0);
 // session start, so every failure is swallowed and produces no line.
 const FETCH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 function ownCheckout() {
-  const root = process.env.CLAUDE_PLUGIN_ROOT;
+  const root = process.env.CLAUDE_PLUGIN_ROOT || process.env.PLUGIN_ROOT;
   if (!root) return null;
   try {
     const real = fs.realpathSync(root);

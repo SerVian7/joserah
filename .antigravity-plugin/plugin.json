@@ -1,0 +1,11 @@
+{
+  "name": "joserah",
+  "displayName": "Joserah",
+  "description": "A personal memory made of plain markdown files you own: standing context, hooks, skills, and Voice -> Lead -> Crew workflow.",
+  "logo": "assets/logo.png",
+  "author": {
+    "name": "Serkan Adem Atay"
+  },
+  "homepage": "https://github.com/SerVian7/joserah",
+  "repository": "https://github.com/SerVian7/joserah"
+}

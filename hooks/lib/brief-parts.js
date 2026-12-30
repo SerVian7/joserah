@@ -276,7 +276,7 @@ function correctionsBlock(root) {
 // Root: CLAUDE_PLUGIN_ROOT (the skills-dir link), else this file's own plugin dir; version: .claude-plugin/plugin.json.
 function pluginLine() {
   try {
-    const root = path.resolve(process.env.CLAUDE_PLUGIN_ROOT || path.join(__dirname, '..', '..'));
+    const root = path.resolve(process.env.CLAUDE_PLUGIN_ROOT || process.env.PLUGIN_ROOT || path.join(__dirname, '..', '..'));
     const version = JSON.parse(readText(path.join(root, '.claude-plugin', 'plugin.json')).replace(/^﻿/, '')).version;
     const home = require('os').homedir();
     const how = root.startsWith(path.join(home, '.claude', 'skills') + path.sep) ? ' (skills-dir link)'
@@ -318,6 +318,22 @@ function principlesBlock(root) {
   return `\n## Principles (.joserah/principles.md)\n${text}`;
 }
 
+const DIGEST_SKIP_LINE = /^(P\d+\s+failed again\b|Owner:\s|Covers\s*[=:]|~~|superseded:\s)/i;
+function principlesDigestBlock(root) {
+  const raw = readText(path.join(root, '.joserah', 'principles.md')).replace(/\r\n/g, '\n');
+  if (!raw.trim()) return '';
+  const body = raw.replace(/^---\n[\s\S]*?\n---\n+/, '');
+  const kept = [];
+  for (const line of body.split('\n')) {
+    if (/^##\s+(Relations|Superseded)\b/i.test(line.trim())) break;
+    if (DIGEST_SKIP_LINE.test(line.trim())) continue;
+    kept.push(line);
+  }
+  const digest = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!digest) return '';
+  return `\n## Principles digest (.joserah/principles.md — rules only; Lead reads full file on disk for Distill)\n${digest}`;
+}
+
 function learnedBlock(root) {
   const learned = lastLearnedEntries(path.join(root, '.joserah', 'learned.md'), 3);
   return learned ? '\n### Recent learnings (.joserah/learned.md)\n' + learned : '';
@@ -352,5 +368,5 @@ function nowParts(root, now) {
 
 module.exports = {
   crewOn, identityLines, readText, pad, isoDate, weekday, cappedJournal, firstNOpenTasks, lastLearnedEntries,
-  dateLines, tasksBlock, journalBlock, correctionsBlock, principlesBlock, learnedBlock, standingParts, nowParts,
+  dateLines, tasksBlock, journalBlock, correctionsBlock, principlesBlock, principlesDigestBlock, learnedBlock, standingParts, nowParts,
 };

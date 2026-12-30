@@ -38,7 +38,21 @@ confirm it against that. Then take one path:
   touching it. If Joserah was installed from a marketplace before, it is uninstalled first
   (CHANGELOG.md, 0.14.0). The hooks start with the next session: the owner restarts
   Claude Code once, at the end of this skill.
-- **`antigravity`** or **`unknown`** — **AGENTS.md-only mode**. A URL is cloned first, as above; nothing is linked. Antigravity
+- **`antigravity`** — register `<clone>` in `<workspace>/.agents/plugins.json` so native hooks and all 17 skills load automatically on the next session (after the clone, when there was a URL):
+
+  ```json
+  {
+    "entries": [
+      {
+        "path": "<parent-of-clone>",
+        "include_only": ["<clone-dir-name>"]
+      }
+    ]
+  }
+  ```
+
+  Do **not** create `.agents/rules/joserah.md` with `@[Directives]`: Antigravity caps each rule file at 24,000 bytes, so standing rules would be truncated; the plugin's `SessionStart` hook injects them whole alongside the compact principles digest and the Voice -> Lead -> Crew workflow.
+- **`unknown`** — **AGENTS.md-only mode**. A URL is cloned first, as above; nothing is linked. Antigravity
   reads the workspace-root `AGENTS.md` as an always-on rule; after step 3, also write
   `<workspace>/.agents/rules/joserah.md` so the role and the owner's rules reach it too:
 
