@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { SPECIFIC } = require('../hooks/lib/redactions');
+const { secretsIn } = require('./lib/secret-match');
 const { isOwnRepoRoot } = require('./lib/git-root');
 const { SECRET_SCAN_SKIP_REL, isUnder,
   isHiddenForeignDir, scopeFrom, inScope } = require('./lib/untouchable');
@@ -51,32 +52,6 @@ function readConfig(dir) {
   catch { return {}; }
 }
 const SCOPE = scopeFrom(readConfig(root));
-
-// A placeholder has the SHAPE of a secret slot, not of a secret: the vendor
-// doc's `api_key=bbbbbb`, the wiki's `<SIFRE>`, the sample's `changeme`.
-// Most hits are these — a scan nobody reads protects nobody.
-function isPlaceholder(rawValue) {
-  const v = String(rawValue).trim().replace(/^["']|["']$/g, '');
-  if (!v) return true;
-  if (/^(.)\1+$/.test(v)) return true;                       // bbbbbb, xxxx, ******
-  if (/^[<[{].*[>\]}]$/.test(v)) return true;                // <SIFRE>, [api_key], {token}
-  if (/^\$\{?[A-Za-z0-9_]+\}?$/.test(v)) return true;         // $VAR, ${VAR}
-  if (/^(YOUR|MY|EXAMPLE|SAMPLE|DUMMY|TEST|CHANGE|REPLACE|INSERT|TODO|PLACEHOLDER)[_-]/i.test(v)) return true;
-  // Exact-word list: every entry here must be a word that CANNOT be a live
-  // credential, not merely a word that often ISN'T one. "changeme",
-  // "change-me", "password" and "secret" were deliberately dropped from this
-  // list (review, 2026-08-31): they are dictionary words at the top of every
-  // published weak-password list, and `password: password` / `secret: secret`
-  // / `passwd: changeme` are real, working credentials — reporting them
-  // clean is the exact failure this tool exists to prevent. Do not re-add
-  // them "for symmetry" with `admin`; the same reasoning that keeps `admin`
-  // out keeps these out too. A false negative here costs more than a false
-  // positive.
-  if (/^(redacted|masked|placeholder|todo|tbd|none|null|empty)$/i.test(v)) return true;
-  // A vault reference left by --extract: `$(node .joserah/tools/secret.js <name>)`.
-  if (/^\$\(/.test(v)) return true;
-  return false;
-}
 
 // Returns null — not an empty array — when `git diff --cached` itself fails
 // (not a repository, or git unavailable): the caller must exit 2, not treat
@@ -248,27 +223,15 @@ for (const rel of files) {
     continue;
   }
   text.split(/\r?\n/).forEach((line, i) => {
-    for (const [re] of SPECIFIC) {
-      re.lastIndex = 0;
-      let m;
-      while ((m = re.exec(line)) !== null) {
-        const value = m[3] !== undefined ? m[3] : m[0].replace(/^\S+\s+/, '');
-        if (isPlaceholder(value)) {
-          if (m[0].length === 0) re.lastIndex++;
-          continue;
-        }
-        hits++;
-        const shown = m[0].slice(0, 4) + '…[masked]';
-        if (extract) {
-          const v = value.replace(/^(["'])(.*)\1$/, '$2');
-          const name = proposeName(rel, v, fieldFor(re, m));
-          found.push({ rel, name, value: v });
-          console.log(`${rel}:${i + 1} — ${shown} → proposed name ${name}`);
-        } else console.log(`${rel}:${i + 1}: ${shown}`);
-        // A zero-length match would spin forever; none of SPECIFIC's
-        // patterns can match empty, but advance defensively anyway.
-        if (m[0].length === 0) re.lastIndex++;
-      }
+    for (const { re, m, value } of secretsIn(line)) {
+      hits++;
+      const shown = m[0].slice(0, 4) + '…[masked]';
+      if (extract) {
+        const v = value.replace(/^(["'])(.*)\1$/, '$2');
+        const name = proposeName(rel, v, fieldFor(re, m));
+        found.push({ rel, name, value: v });
+        console.log(`${rel}:${i + 1} — ${shown} → proposed name ${name}`);
+      } else console.log(`${rel}:${i + 1}: ${shown}`);
     }
   });
 }

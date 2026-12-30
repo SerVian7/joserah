@@ -1,0 +1,3 @@
+#!/bin/sh
+# Switch on with: git config core.hooksPath .githooks
+exec node "$(dirname "$0")/../tools/public-check.js" staged
