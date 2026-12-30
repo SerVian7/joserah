@@ -13,6 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { fileURLToPath } = require('url');
 
 const { findWorkspace, readConfig } = require('./lib/workspace');
 const { AGENT_OVERLAY_MARKER, carriesRules } = require('./lib/standing-context');
@@ -69,6 +70,7 @@ function statePaths(convId) {
     dir,
     queue: path.join(dir, `joserah-agy-queue-${id}.json`),
     stamp: path.join(dir, `joserah-agy-turn-${id}.stamp`),
+    session: path.join(dir, `joserah-agy-session-${id}.stamp`),
   };
 }
 
@@ -154,12 +156,122 @@ function crewWorkflowBlock(root, cfg, convId) {
   ].join('\n');
 }
 
+const AGY_RULE_BYTE_CAP = 24000;
+const AGY_SAFE_RULE_BYTES = 22000;
+const AGY_DIRECTIVES_TAIL_OFFSET_BYTES = 18000;
+
+function ruleFileIsAlwaysActive(filePath, content) {
+  if (path.basename(filePath).toUpperCase() === 'GEMINI.MD') return true;
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
+  if (!fm) return true;
+  const trig = /^trigger\s*:\s*(.+)$/im.exec(fm[1]);
+  if (!trig) return true;
+  const val = trig[1].trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+  return val === 'always_on';
+}
+
+function layersViaAntigravityRules(root) {
+  const found = { role: false, directives: false, principles: false };
+  const candidates = [path.join(root, 'GEMINI.md')];
+  const rulesDir = path.join(root, '.agents', 'rules');
+  try {
+    for (const entry of fs.readdirSync(rulesDir, { withFileTypes: true })) {
+      if (entry.isFile() && /\.md$/i.test(entry.name)) {
+        candidates.push(path.join(rulesDir, entry.name));
+      }
+    }
+  } catch { /* no .agents/rules directory */ }
+
+  const roleTarget = path.resolve(root, 'JOSERAH-ROLE.md');
+  const directivesTarget = path.resolve(root, '.joserah', 'directives.md');
+  const principlesTarget = path.resolve(root, '.joserah', 'principles.md');
+
+  for (const ruleFile of candidates) {
+    let content;
+    try { content = fs.readFileSync(ruleFile, 'utf8'); } catch { continue; }
+    if (!ruleFileIsAlwaysActive(ruleFile, content)) continue;
+    const baseDir = path.dirname(ruleFile);
+    const refs = [];
+    for (const m of content.matchAll(/@\[[^\]]*\]\(([^)]+)\)/g)) refs.push(m[1]);
+    for (const m of content.matchAll(/^@(?:\.\/)?(\S+)\s*$/gm)) refs.push(m[1]);
+    for (const rawRef of refs) {
+      const ref = rawRef.trim().replace(/^['"]|['"]$/g, '');
+      if (!ref || /^https?:\/\//i.test(ref)) continue;
+      let resolved;
+      try {
+        const clean = ref.toLowerCase().startsWith('file://') ? fileURLToPath(ref) : ref;
+        resolved = path.resolve(baseDir, clean);
+      } catch {
+        continue;
+      }
+      if (resolved === roleTarget) found.role = true;
+      else if (resolved === directivesTarget) found.directives = true;
+      else if (resolved === principlesTarget) found.principles = true;
+    }
+  }
+  return found;
+}
+
+function directivesTailPastRuleCap(directivesBody, offsetBytes = AGY_DIRECTIVES_TAIL_OFFSET_BYTES) {
+  const buf = Buffer.from(directivesBody, 'utf8');
+  if (buf.length <= offsetBytes) return directivesBody;
+  let startByte = offsetBytes;
+  while (startByte > 0 && (buf[startByte] & 0xC0) === 0x80) startByte -= 1;
+  const approxCharIdx = buf.toString('utf8', 0, startByte).length;
+
+  let cutIdx = approxCharIdx;
+  const h2 = directivesBody.lastIndexOf('\n## ', approxCharIdx);
+  if (h2 !== -1 && (approxCharIdx - h2) <= 4000) {
+    cutIdx = h2 + 1;
+  } else {
+    const nl = directivesBody.lastIndexOf('\n', approxCharIdx);
+    if (nl !== -1 && (approxCharIdx - nl) <= 2000) {
+      cutIdx = nl + 1;
+    } else {
+      const sp = directivesBody.lastIndexOf(' ', approxCharIdx);
+      if (sp !== -1 && (approxCharIdx - sp) <= 500) cutIdx = sp + 1;
+    }
+  }
+  return directivesBody.slice(cutIdx).trim();
+}
+
+function hasTranscriptMarkers(transcriptPath) {
+  if (typeof transcriptPath !== 'string' || !transcriptPath.trim()) return false;
+  try {
+    if (!fs.existsSync(transcriptPath)) return false;
+    const text = fs.readFileSync(transcriptPath, 'utf8');
+    return text.includes('## Antigravity Crew Standing Workflow') ||
+      text.includes('## Right now (computed for this session)');
+  } catch {
+    return false;
+  }
+}
+
+function writeSessionStamp(dir, sessionFile) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(sessionFile, new Date().toISOString(), 'utf8');
+  } catch { /* best-effort */ }
+}
+
 function handleSessionStart(root, sessionCwd, input) {
+  const { dir, session } = statePaths(input.conversationId);
+  const hasConvId = typeof input.conversationId === 'string' && input.conversationId.trim().length > 0;
+  if (hasConvId && fs.existsSync(session)) return {};
+  if (hasTranscriptMarkers(input.transcriptPath)) {
+    if (hasConvId) writeSessionStamp(dir, session);
+    return {};
+  }
+
   const cfg = readConfig(root) || {};
+  const imported = layersViaAntigravityRules(root);
   const standing = [];
 
   const roleBody = readText(path.join(root, 'JOSERAH-ROLE.md')).replace(/\r\n/g, '\n').trim();
-  if (roleBody) standing.push(`## Your role in this workspace (JOSERAH-ROLE.md)\n${roleBody}`);
+  const roleImported = imported.role && Buffer.byteLength(roleBody, 'utf8') <= AGY_RULE_BYTE_CAP;
+  if (roleBody && !roleImported) {
+    standing.push(`## Your role in this workspace (JOSERAH-ROLE.md)\n${roleBody}`);
+  }
 
   standing.push(['## This workspace', ...identityLines(cfg, false)].join('\n'));
 
@@ -175,16 +287,27 @@ function handleSessionStart(root, sessionCwd, input) {
 
   const directivesBody = readText(path.join(root, '.joserah', 'directives.md')).replace(/\r\n/g, '\n').trim();
   if (directivesBody && carriesRules(directivesBody)) {
-    standing.push(`## Standing rules for this workspace (.joserah/directives.md)\n${directivesBody}`);
+    const dirBytes = Buffer.byteLength(directivesBody, 'utf8');
+    if (!imported.directives) {
+      standing.push(`## Standing rules for this workspace (.joserah/directives.md)\n${directivesBody}`);
+    } else if (dirBytes > AGY_SAFE_RULE_BYTES) {
+      const tail = directivesTailPastRuleCap(directivesBody);
+      standing.push(`## Standing rules tail (.joserah/directives.md — remainder past Antigravity's 24 KB rule-file cap; remove legacy .agents/rules import to load once)\n${tail}`);
+    }
   }
 
-  const digest = principlesDigestBlock(root).trim();
+  const principlesRaw = readText(path.join(root, '.joserah', 'principles.md'));
+  const principlesImported = imported.principles && Buffer.byteLength(principlesRaw, 'utf8') <= AGY_SAFE_RULE_BYTES;
+  const digest = principlesImported ? '' : principlesDigestBlock(root).trim();
   if (digest) standing.push(digest);
 
   const messages = [];
   if (standing.length) messages.push(standing.join('\n\n'));
 
-  const brief = spawnHook('hooks/session-brief.js', { cwd: sessionCwd });
+  let brief = spawnHook('hooks/session-brief.js', { cwd: sessionCwd });
+  if (brief && digest) {
+    brief = brief.replace(/\n### Recent learnings \(\.joserah\/learned\.md\)[\s\S]*$/, '').trim();
+  }
   if (brief) messages.push(brief);
 
   const connect = spawnHook('hooks/connect-unread.js', {
@@ -194,8 +317,10 @@ function handleSessionStart(root, sessionCwd, input) {
   });
   if (connect) messages.push(connect);
 
+  if (hasConvId) writeSessionStamp(dir, session);
+
   if (!messages.length) return {};
-  return { injectSteps: messages.map((m) => ({ systemMessage: { systemMessage: m } })) };
+  return { injectSteps: [{ systemMessage: { systemMessage: messages.join('\n\n') } }] };
 }
 
 function stripSystemMessages(text) {
@@ -250,10 +375,44 @@ const KEYS_AGENTS_MD_RE = /keys[\\/]+AGENTS\.md\b/gi;
 const REL_KEYS_FILE_RE = /(?:^|[\s"'=])(?:\.[\\/])?keys[\\/]+[A-Za-z0-9._*?[\]-]/i;
 const REL_KEYS_DIR_RE = /(?:^|[\s"'=])(?:\.[\\/])?keys(?:[\\/]|(?=\s|$|["']))/i;
 const REL_KEYS_SECRETS_RE = /(?:^|[\s"'=])(?:\.[\\/])?keys[\\/]+secrets\.json\b/i;
-const FS_KEYS_VERB_RE = /^\s*(?:sudo\s+)?(?:ls|dir|find|tree|rm|cp|mv|tar|zip|rsync|chmod|chown)\b/i;
+const FS_KEYS_VERB_RE = /^\s*(?:sudo\s+)?(?:ls|dir|find|tree|rm|cp|mv|tar|zip|rsync|chmod|chown|grep|egrep|fgrep|zgrep|rg|ripgrep|ag|ack|fd|fdfind|locate|stat|file|du|cat|head|tail|less|more|bat|strings|xxd|hexdump|od|base64|sed|awk|jq|yq)\b/i;
+const RECURSIVE_SEARCH_VERB_RE = /^\s*(?:sudo\s+)?(?:find|tree|rg|ripgrep|fd|fdfind|ag|ack|du)\b/i;
+const RECURSIVE_FLAG_VERB_RE = /^\s*(?:sudo\s+)?(?:grep|egrep|fgrep|ls)\b[^\n]*\s-(?:[A-Za-z]*[rR][A-Za-z]*|-recursive)\b/;
+const REL_PRIVATE_PARENT_RE = /(?:^|[\s"'=])(?:\.[\\/])?\.joserah(?:[\\/](?:personal|conversations))?(?:[\\/]?)(?=\s|$|["'])/i;
+const PRIVATE_EXCLUDE_FLAG_RE = /(?:--exclude-dir(?:=|\s+)|--exclude(?:=|\s+)|-not\s+-path\s+|!\s*-path\s+|--glob(?:=|\s+)|-g\s+|--ignore-dir(?:=|\s+)|-I\s+)["']?[^"'\s]*private[^"'\s]*["']?/i;
 const SEGMENT_SPLIT_RE = /(?:&&|\|\||[;|\n&`]|(?:\$\())/;
 const ALLOWED_KEYS_SEG_RE = /^\s*node\s+["']?[^\s"']*secret\.js["']?\s+--import\s+|^\s*node\s+["']?[^\s"']*secret-scan\.js["']?(?:\s|$)/;
 const GUEST_CMD_RE = /^\s*(?:sudo\s+)?(?:shutdown|reboot|halt|poweroff|taskkill|kill|pkill|killall|systemctl|service|sc|docker|podman|docker-compose|apt|apt-get|choco|winget|powershell|pwsh|cmd|wmic)(?:\.exe)?(?:\s|$)|^\s*(?:sudo\s+)?(?:npm\s+install\s+-g|pip3?\s+install)(?:\s|$)/i;
+
+const READ_FILE_TOOLS = new Set(['read_file', 'view_file', 'view_file_outline', 'view_code_item', 'read_notebook']);
+const WRITE_FILE_TOOLS = new Set(['write_file', 'edit_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content', 'file_change', 'write_blob', 'move', 'edit_notebook']);
+const POST_WRITE_TOOLS = new Set(['write_file', 'edit_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content', 'file_change']);
+const LIST_DIR_TOOLS = new Set(['list_dir', 'list_directory']);
+const SEARCH_TOOLS = new Set(['grep_search', 'find', 'find_by_name', 'search_directory', 'code_search', 'mquery']);
+const SHELL_TOOLS = new Set(['run_command', 'shell_exec']);
+
+const FILE_PATH_KEYS = [
+  'Path', 'path', 'Paths', 'paths',
+  'TargetFile', 'targetFile', 'TargetFileUri', 'targetFileUri', 'TargetFiles', 'targetFiles',
+  'AbsolutePath', 'absolutePath', 'AbsolutePathUri', 'absolutePathUri', 'AbsolutePaths', 'absolutePaths',
+  'File', 'file', 'Source', 'source', 'Destination', 'destination', 'NotebookPath', 'notebookPath',
+];
+const SEARCH_DIR_KEYS = [
+  'SearchPath', 'searchPath', 'SearchPathUri', 'searchPathUri',
+  'SearchDirectory', 'searchDirectory',
+  'DirectoryPath', 'directoryPath', 'DirectoryPathUri', 'directoryPathUri',
+  'Path', 'path', 'Paths', 'paths',
+  'AbsolutePath', 'absolutePath', 'AbsolutePaths', 'absolutePaths',
+  'Directory', 'directory',
+];
+const SEARCH_FILTER_KEYS = ['Include', 'include', 'Includes', 'includes', 'Pattern', 'pattern'];
+const SEARCH_QUERY_KEYS = ['Query', 'query'];
+const SEARCH_EXCLUDE_KEYS = ['Exclude', 'Excludes', 'exclude', 'excludes'];
+const SEARCH_FILTER_PRIVATE_RE = /(?:\.joserah[\\/])?(?:personal|conversations)[\\/]private(?:[\\/]|$|[\s"'*`,;])/i;
+const SEARCH_FILTER_KEYS_RE = /(?:^|[\s"'*!/\\])keys(?:[\\/]|$)/i;
+const SEARCH_QUERY_SENSITIVE_RE = /keys[\\/]+secrets\.json|\.joserah[\\/](?:personal|conversations)[\\/]private/i;
+const PRIVATE_EXCLUDE_RE = /(?:^|[*\\/\s])private(?:$|[*\\/\s])/i;
+const KEYS_EXCLUDE_RE = /(?:^|[*\\/\s])keys(?:$|[*\\/\s])/i;
 
 function escapeReg(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -261,12 +420,13 @@ function escapeReg(s) {
 
 function workspaceKeysRegexes(root) {
   const normRoot = path.resolve(root || '').replace(/[\\/]+$/, '');
-  if (!normRoot) return { file: null, dir: null, secrets: null };
+  if (!normRoot) return { file: null, dir: null, secrets: null, privateParent: null };
   const rootAlt = escapeReg(normRoot).replace(/(?:\\\\|\/)/g, '[\\\\/]');
   return {
     file: new RegExp(`(?:^|[\\s"'=])${rootAlt}[\\\\/]keys[\\\\/]+[A-Za-z0-9._*?\\[\\]-]`, 'i'),
     dir: new RegExp(`(?:^|[\\s"'=])${rootAlt}[\\\\/]keys(?:[\\\\/]|(?=\\s|$|["']))`, 'i'),
     secrets: new RegExp(`(?:^|[\\s"'=])${rootAlt}[\\\\/]keys[\\\\/]+secrets\\.json\\b`, 'i'),
+    privateParent: new RegExp(`(?:^|[\\s"'=])${rootAlt}[\\\\/]\\.joserah(?:[\\\\/](?:personal|conversations))?(?:[\\\\/]?)(?=\\s|$|["'])`, 'i'),
   };
 }
 
@@ -287,39 +447,170 @@ function mentionsWorkspaceSecrets(seg, root) {
   return Boolean(secrets && secrets.test(seg));
 }
 
-function handlePreToolUse(root, sessionCwd, input) {
-  const toolName = (input.toolCall && input.toolCall.name) || '';
-  const args = (input.toolCall && input.toolCall.args) || {};
-  const cfg = readConfig(root) || {};
-  const trust = cfg.trust || defaultTrustFor(cfg.kind);
-  const hostPaths = hostPathsFor(cfg, root);
+function mentionsUnexcludedPrivateParent(seg, root) {
+  if (!RECURSIVE_SEARCH_VERB_RE.test(seg) && !RECURSIVE_FLAG_VERB_RE.test(seg)) return false;
+  const { privateParent } = workspaceKeysRegexes(root);
+  const hitsParent = REL_PRIVATE_PARENT_RE.test(seg) || Boolean(privateParent && privateParent.test(seg));
+  if (!hitsParent) return false;
+  return !PRIVATE_EXCLUDE_FLAG_RE.test(seg);
+}
 
-  if (toolName === 'read_file' || toolName === 'write_file' || toolName === 'edit_file') {
-    const rawPath = String(args.Path || '');
-    if (!rawPath) return { decision: 'allow' };
-    const target = path.resolve(sessionCwd, rawPath);
-    const keysDir = path.join(root, 'keys');
-    const keysAgents = path.resolve(keysDir, 'AGENTS.md');
-    if (isInside(target, keysDir)) {
-      if (toolName === 'read_file' && path.resolve(target) === keysAgents) {
-        return { decision: 'allow' };
+function extractStringValues(args, keys) {
+  const out = [];
+  for (const k of keys) {
+    const v = args[k];
+    if (typeof v === 'string' && v.trim()) {
+      out.push(v.trim());
+    } else if (Array.isArray(v)) {
+      for (const item of v) {
+        if (typeof item === 'string' && item.trim()) out.push(item.trim());
       }
-      return { decision: 'deny', reason: '[vault] Access to keys/ is blocked (only read_file on keys/AGENTS.md is allowed).' };
     }
-    if (isInside(target, path.join(root, '.joserah', 'personal', 'private')) ||
-        isInside(target, path.join(root, '.joserah', 'conversations', 'private'))) {
-      return { decision: 'deny', reason: '[privacy] Access to private workspace directories is blocked.' };
+  }
+  return out;
+}
+
+function normalizePathArg(rawVal, sessionCwd) {
+  const trimmed = String(rawVal).trim();
+  const fsPath = trimmed.toLowerCase().startsWith('file://') ? fileURLToPath(trimmed) : trimmed;
+  return path.resolve(sessionCwd, fsPath);
+}
+
+function readStrictConfig(root) {
+  const raw = fs.readFileSync(path.join(root, '.joserah', 'config.json'), 'utf8').replace(/^\uFEFF/, '');
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('config is not a plain object');
+  }
+  return parsed;
+}
+
+function resolveTrust(cfg) {
+  if (cfg.trust === undefined || cfg.trust === null || cfg.trust === '') {
+    return defaultTrustFor(cfg.kind);
+  }
+  if (cfg.trust === 'owner' || cfg.trust === 'guest') {
+    return cfg.trust;
+  }
+  return 'guest';
+}
+
+function handlePreToolUse(root, sessionCwd, input) {
+  const toolName = (input.toolCall && typeof input.toolCall.name === 'string') ? input.toolCall.name.trim() : '';
+  const args = (input.toolCall && input.toolCall.args && typeof input.toolCall.args === 'object' && !Array.isArray(input.toolCall.args))
+    ? input.toolCall.args
+    : {};
+
+  let cfg;
+  try {
+    cfg = readStrictConfig(root);
+  } catch {
+    return { decision: 'deny', reason: '[vault] PreToolUse guard failed closed: unreadable .joserah/config.json.' };
+  }
+  const trust = resolveTrust(cfg);
+  const hostPaths = hostPathsFor(cfg, root);
+  const keysDir = path.join(root, 'keys');
+  const keysAgents = path.resolve(keysDir, 'AGENTS.md');
+  const personalDir = path.resolve(root, '.joserah', 'personal');
+  const conversationsDir = path.resolve(root, '.joserah', 'conversations');
+  const personalPrivate = path.join(personalDir, 'private');
+  const conversationsPrivate = path.join(conversationsDir, 'private');
+
+  if (READ_FILE_TOOLS.has(toolName) || WRITE_FILE_TOOLS.has(toolName)) {
+    const rawPaths = extractStringValues(args, FILE_PATH_KEYS);
+    if (!rawPaths.length) {
+      return { decision: 'deny', reason: `[vault] PreToolUse guard failed closed: missing target path for ${toolName}.` };
     }
-    if (trust === 'guest') {
-      if (!isInside(target, root) || hostPaths.some((hp) => isInside(target, hp))) {
-        return { decision: 'deny', reason: '[guest] Access outside this guest workspace is blocked.' };
+    let targets;
+    try {
+      targets = rawPaths.map((p) => normalizePathArg(p, sessionCwd));
+    } catch {
+      return { decision: 'deny', reason: `[vault] PreToolUse guard failed closed: invalid target path URI for ${toolName}.` };
+    }
+    for (const target of targets) {
+      if (isInside(target, keysDir)) {
+        if (READ_FILE_TOOLS.has(toolName) && toolName !== 'read_notebook' && path.resolve(target) === keysAgents) {
+          continue;
+        }
+        return { decision: 'deny', reason: '[vault] Access to keys/ is blocked (only read_file/view_file on keys/AGENTS.md is allowed).' };
+      }
+      if (isInside(target, personalPrivate) || isInside(target, conversationsPrivate)) {
+        return { decision: 'deny', reason: '[privacy] Access to private workspace directories is blocked.' };
+      }
+      if (trust === 'guest') {
+        if (!isInside(target, root) || hostPaths.some((hp) => isInside(target, hp))) {
+          return { decision: 'deny', reason: '[guest] Access outside this guest workspace is blocked.' };
+        }
       }
     }
     return { decision: 'allow' };
   }
 
-  if (toolName === 'run_command') {
-    const cmd = String(args.CommandLine || '');
+  if (LIST_DIR_TOOLS.has(toolName) || SEARCH_TOOLS.has(toolName)) {
+    const rawDirs = extractStringValues(args, SEARCH_DIR_KEYS);
+    if (LIST_DIR_TOOLS.has(toolName) && !rawDirs.length) {
+      return { decision: 'deny', reason: `[vault] PreToolUse guard failed closed: missing target directory for ${toolName}.` };
+    }
+    let targets;
+    try {
+      targets = rawDirs.length
+        ? rawDirs.map((p) => normalizePathArg(p, sessionCwd))
+        : [path.resolve(sessionCwd)];
+    } catch {
+      return { decision: 'deny', reason: `[vault] PreToolUse guard failed closed: invalid target directory URI for ${toolName}.` };
+    }
+
+    const queryValues = extractStringValues(args, SEARCH_QUERY_KEYS);
+    for (const qv of queryValues) {
+      if (SEARCH_QUERY_SENSITIVE_RE.test(qv)) {
+        return { decision: 'deny', reason: '[privacy] Search query referencing keys/secrets.json or private directories is blocked.' };
+      }
+    }
+
+    const anyTargetTouchesKeys = targets.some((dir) => isInside(keysDir, dir));
+    const filterValues = extractStringValues(args, SEARCH_FILTER_KEYS);
+    for (const fv of filterValues) {
+      const stripped = fv.replace(KEYS_AGENTS_MD_RE, '');
+      if (SEARCH_FILTER_PRIVATE_RE.test(stripped)) {
+        return { decision: 'deny', reason: '[privacy] Search filter/pattern referencing private directories is blocked.' };
+      }
+      if (anyTargetTouchesKeys && SEARCH_FILTER_KEYS_RE.test(stripped)) {
+        return { decision: 'deny', reason: '[vault] Search filter/pattern referencing keys/ is blocked.' };
+      }
+    }
+
+    const excludes = extractStringValues(args, SEARCH_EXCLUDE_KEYS);
+    const excludesPrivate = excludes.some((e) => PRIVATE_EXCLUDE_RE.test(e));
+    const excludesKeys = excludes.some((e) => KEYS_EXCLUDE_RE.test(e));
+
+    for (const dir of targets) {
+      if (isInside(dir, keysDir)) {
+        return { decision: 'deny', reason: '[vault] Listing or searching inside keys/ is blocked.' };
+      }
+      if (isInside(dir, personalPrivate) || isInside(dir, conversationsPrivate)) {
+        return { decision: 'deny', reason: '[privacy] Listing or searching inside private workspace directories is blocked.' };
+      }
+      if (SEARCH_TOOLS.has(toolName)) {
+        const hitsPrivateAncestor = isInside(personalPrivate, dir) || isInside(conversationsPrivate, dir);
+        const hitsKeysAncestor = isInside(keysDir, dir);
+        if ((hitsPrivateAncestor && !excludesPrivate) || (hitsKeysAncestor && !excludesKeys)) {
+          return { decision: 'deny', reason: '[privacy] Recursive search at workspace/.joserah root requires scoping SearchPath to a subfolder or excluding keys/ and private/.' };
+        }
+      }
+      if (trust === 'guest') {
+        if (!isInside(dir, root) || hostPaths.some((hp) => isInside(dir, hp) || isInside(hp, dir))) {
+          return { decision: 'deny', reason: '[guest] Listing or searching outside this guest workspace is blocked.' };
+        }
+      }
+    }
+    return { decision: 'allow' };
+  }
+
+  if (SHELL_TOOLS.has(toolName)) {
+    const cmd = [args.CommandLine, args.commandLine, args.Command, args.command].find((v) => typeof v === 'string');
+    if (cmd === undefined) {
+      return { decision: 'deny', reason: `[vault] PreToolUse guard failed closed: missing command line for ${toolName}.` };
+    }
     const bareVault = [...cmd.matchAll(/\bnode\s+["']?[^\s"']*secret\.js["']?\s+(?!--)\S/g)]
       .some((m) => !/\$\(\s*$/.test(cmd.slice(0, m.index)));
     if (bareVault) {
@@ -344,6 +635,9 @@ function handlePreToolUse(root, sessionCwd, input) {
           };
         }
       }
+      if (mentionsUnexcludedPrivateParent(seg, root)) {
+        return { decision: 'deny', reason: '[privacy] Recursive shell search on .joserah, .joserah/personal, or .joserah/conversations requires explicitly excluding private/.' };
+      }
       if (trust === 'guest' && GUEST_CMD_RE.test(seg)) {
         return { decision: 'deny', reason: '[guest] Machine-control command is blocked in a guest workspace.' };
       }
@@ -360,20 +654,22 @@ function handlePostToolUse(root, sessionCwd, input) {
   const args = (input.toolCall && input.toolCall.args) || {};
   const { queue } = statePaths(input.conversationId);
   const cfg = readConfig(root) || {};
+  const targetPath = args.Path || args.TargetFile || args.AbsolutePath || args.path || args.targetFile || args.absolutePath;
+  const cmd = args.CommandLine || args.commandLine || args.Command || args.command;
 
-  if ((toolName === 'write_file' || toolName === 'edit_file') && args.Path && cfg.dailyTracker !== false) {
+  if (POST_WRITE_TOOLS.has(toolName) && targetPath && cfg.dailyTracker !== false) {
     try {
-      const absPath = path.resolve(sessionCwd, String(args.Path));
+      const absPath = path.resolve(sessionCwd, String(targetPath));
       const r = jobsCheck.afterWrite(root, absPath, new Date());
       if (r && r.errors && r.errors.length) {
         enqueueNotice(queue, `[jobs] ${path.basename(absPath)}: ${r.errors.join('; ')}`);
       }
     } catch { /* best-effort */ }
-  } else if (toolName === 'run_command' && args.CommandLine) {
+  } else if (SHELL_TOOLS.has(toolName) && cmd) {
     const notice = spawnHook('hooks/post-tool-use.js', {
       cwd: sessionCwd,
       input: JSON.stringify({
-        tool_input: { command: String(args.CommandLine) },
+        tool_input: { command: String(cmd) },
         cwd: sessionCwd,
         session_id: input.conversationId || '',
       }),
@@ -387,6 +683,42 @@ function handlePostToolUse(root, sessionCwd, input) {
 (async () => {
   try {
     const raw = await readStdin();
+    if (EVENT === 'PreToolUse') {
+      if (!raw || !raw.trim()) {
+        outJson({ decision: 'deny', reason: '[vault] PreToolUse guard failed closed on invalid hook payload.' });
+        return;
+      }
+      let input;
+      try {
+        input = JSON.parse(raw);
+      } catch {
+        outJson({ decision: 'deny', reason: '[vault] PreToolUse guard failed closed on invalid hook payload.' });
+        return;
+      }
+      if (!input || typeof input !== 'object' || Array.isArray(input)) {
+        outJson({ decision: 'deny', reason: '[vault] PreToolUse guard failed closed on invalid hook payload.' });
+        return;
+      }
+      const rawCwd = input.cwd || (Array.isArray(input.workspacePaths) && input.workspacePaths[0]);
+      if (typeof rawCwd !== 'string' || !rawCwd.trim()) {
+        outJson({ decision: 'deny', reason: '[vault] PreToolUse guard failed closed on invalid hook payload.' });
+        return;
+      }
+      if (!input.toolCall || typeof input.toolCall !== 'object' || Array.isArray(input.toolCall) ||
+          typeof input.toolCall.name !== 'string' || !input.toolCall.name.trim()) {
+        outJson({ decision: 'deny', reason: '[vault] PreToolUse guard failed closed on invalid hook payload.' });
+        return;
+      }
+      const sessionCwd = path.resolve(rawCwd);
+      const root = findWorkspace(sessionCwd);
+      if (!root) {
+        outJson({ decision: 'allow' });
+        return;
+      }
+      outJson(handlePreToolUse(root, sessionCwd, input));
+      return;
+    }
+
     let input = {};
     if (raw && raw.trim()) {
       try { input = JSON.parse(raw) || {}; } catch { input = {}; }
@@ -402,10 +734,13 @@ function handlePostToolUse(root, sessionCwd, input) {
     let result = {};
     if (EVENT === 'SessionStart') result = handleSessionStart(root, sessionCwd, input);
     else if (EVENT === 'PreInvocation') result = handlePreInvocation(root, sessionCwd, input);
-    else if (EVENT === 'PreToolUse') result = handlePreToolUse(root, sessionCwd, input);
     else if (EVENT === 'PostToolUse') result = handlePostToolUse(root, sessionCwd, input);
     outJson(result);
   } catch {
-    outJson({});
+    if (EVENT === 'PreToolUse') {
+      outJson({ decision: 'deny', reason: '[vault] PreToolUse guard failed closed on internal error.' });
+    } else {
+      outJson({});
+    }
   }
 })();

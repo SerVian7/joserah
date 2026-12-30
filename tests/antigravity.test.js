@@ -240,7 +240,7 @@ test('Task 2: SessionStart injects strict protojson, full 26KB directives uncut,
     hookEventName: 'SessionStart',
   }, { env: { JOSERAH_STATE_DIR: stateDir } });
 
-  assert.ok(Array.isArray(res.injectSteps) && res.injectSteps.length >= 2);
+  assert.strictEqual(res.injectSteps.length, 1);
   assert.strictEqual(res.hookSpecificOutput, undefined);
   assert.strictEqual(res.additionalContext, undefined);
   for (const step of res.injectSteps) {
@@ -412,4 +412,305 @@ test('Task 3: Antigravity manifests coexist with Claude Code without agents/ or 
 
   assert.strictEqual(fs.existsSync(path.join(PLUGIN_ROOT, 'agents')), false, 'plugin agents/ must not exist');
   assert.strictEqual(fs.existsSync(path.join(PLUGIN_ROOT, 'mcp_config.json')), false, 'plugin mcp_config.json must not exist');
+});
+
+// --- Opus 5.6 Review Fixes (Test-First) -------------------------------------
+
+function runAgyHookRaw(event, rawInput, { env = {}, cwd = PLUGIN_ROOT } = {}) {
+  const r = spawnSync(process.execPath, [AGY_HOOK, event], {
+    cwd,
+    input: rawInput,
+    encoding: 'utf8',
+    env: { ...process.env, PLUGIN_ROOT, ...env },
+    timeout: 15000,
+  });
+  assert.strictEqual(r.status, 0, `hook ${event} exited ${r.status}: ${r.stderr}`);
+  const out = r.stdout.trim();
+  assert.ok(out.length > 0, `hook ${event} emitted empty stdout`);
+  return JSON.parse(out);
+}
+
+test('Review Fix 1: PreToolUse fails closed on empty, malformed, incomplete payloads, corrupt config, and unknown trust', (t) => {
+  const ws = makeWorkspace(t, { trust: 'owner' });
+  const stateDir = tmpdir(t);
+  const env = { JOSERAH_STATE_DIR: stateDir };
+
+  // Empty & malformed stdin must deny (never {} or allow)
+  assert.strictEqual(runAgyHookRaw('PreToolUse', '', { env }).decision, 'deny');
+  assert.strictEqual(runAgyHookRaw('PreToolUse', '   \n\t ', { env }).decision, 'deny');
+  assert.strictEqual(runAgyHookRaw('PreToolUse', '{bad json', { env }).decision, 'deny');
+  assert.strictEqual(runAgyHookRaw('PreToolUse', '[]', { env }).decision, 'deny');
+  assert.strictEqual(runAgyHookRaw('PreToolUse', 'null', { env }).decision, 'deny');
+
+  // Missing workspace / toolCall / tool name
+  assert.strictEqual(runAgyHook('PreToolUse', { toolCall: { name: 'read_file', args: { Path: 'a.txt' } } }, { env }).decision, 'deny');
+  assert.strictEqual(runAgyHook('PreToolUse', { cwd: ws, workspacePaths: [ws] }, { env }).decision, 'deny');
+  assert.strictEqual(runAgyHook('PreToolUse', { cwd: ws, workspacePaths: [ws], toolCall: { name: '   ', args: {} } }, { env }).decision, 'deny');
+
+  // Missing required target/command arguments on matched tools
+  assert.strictEqual(runAgyHook('PreToolUse', { cwd: ws, workspacePaths: [ws], toolCall: { name: 'read_file', args: {} } }, { env }).decision, 'deny');
+  assert.strictEqual(runAgyHook('PreToolUse', { cwd: ws, workspacePaths: [ws], toolCall: { name: 'write_to_file', args: { Path: '' } } }, { env }).decision, 'deny');
+  assert.strictEqual(runAgyHook('PreToolUse', { cwd: ws, workspacePaths: [ws], toolCall: { name: 'list_dir', args: {} } }, { env }).decision, 'deny');
+  assert.strictEqual(runAgyHook('PreToolUse', { cwd: ws, workspacePaths: [ws], toolCall: { name: 'run_command', args: {} } }, { env }).decision, 'deny');
+  assert.strictEqual(runAgyHook('PreToolUse', { cwd: ws, workspacePaths: [ws], toolCall: { name: 'shell_exec', args: { CommandLine: 123 } } }, { env }).decision, 'deny');
+
+  // Valid cwd outside any Joserah workspace still allows
+  const outside = tmpdir(t);
+  assert.strictEqual(runAgyHook('PreToolUse', { cwd: outside, workspacePaths: [outside], toolCall: { name: 'read_file', args: { Path: path.join(outside, 'ok.txt') } } }, { env }).decision, 'allow');
+
+  // Corrupt .joserah/config.json fails closed inside workspace
+  const badCfgWs = makeWorkspace(t);
+  fs.writeFileSync(path.join(badCfgWs, '.joserah', 'config.json'), '{not-valid-json', 'utf8');
+  const badCfgRes = runAgyHook('PreToolUse', {
+    cwd: badCfgWs, workspacePaths: [badCfgWs],
+    toolCall: { name: 'read_file', args: { Path: path.join(badCfgWs, 'README.md') } },
+  }, { env });
+  assert.strictEqual(badCfgRes.decision, 'deny');
+  assert.match(badCfgRes.reason || '', /config\.json/i);
+
+  // Unrecognised trust narrows to guest (AGENTS.md §8 rule 10)
+  const weirdWs = makeWorkspace(t, { trust: 'weird' });
+  assert.strictEqual(runAgyHook('PreToolUse', {
+    cwd: weirdWs, workspacePaths: [weirdWs],
+    toolCall: { name: 'read_file', args: { Path: path.join(outside, 'nope.txt') } },
+  }, { env }).decision, 'deny');
+  assert.strictEqual(runAgyHook('PreToolUse', {
+    cwd: weirdWs, workspacePaths: [weirdWs],
+    toolCall: { name: 'run_command', args: { CommandLine: 'systemctl restart nginx' } },
+  }, { env }).decision, 'deny');
+  assert.strictEqual(runAgyHook('PreToolUse', {
+    cwd: weirdWs, workspacePaths: [weirdWs],
+    toolCall: { name: 'read_file', args: { Path: path.join(weirdWs, 'JOSERAH-ROLE.md') } },
+  }, { env }).decision, 'allow');
+});
+
+test('Review Fix 2: PreToolUse blocks directory listing, search, extended file tools, and shell searches on keys/ and private dirs', (t) => {
+  const ws = makeWorkspace(t, { trust: 'owner' });
+  fs.mkdirSync(path.join(ws, 'projects', 'app'), { recursive: true });
+  const stateDir = tmpdir(t);
+  const pre = (workspace, name, args) => runAgyHook('PreToolUse', {
+    conversationId: 'conv-search-guard', cwd: workspace, workspacePaths: [workspace],
+    toolCall: { name, args },
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+
+  // Directory listing tools
+  assert.strictEqual(pre(ws, 'list_dir', { DirectoryPath: path.join(ws, 'keys') }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'list_directory', { Path: path.join(ws, 'keys') }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'list_dir', { DirectoryPath: path.join(ws, '.joserah', 'personal', 'private') }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'list_directory', { DirectoryPath: path.join(ws, '.joserah', 'conversations', 'private') }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'list_dir', { DirectoryPath: ws }).decision, 'allow');
+
+  // Search tools on protected dirs and direct parents of private/
+  assert.strictEqual(pre(ws, 'grep_search', { SearchPath: path.join(ws, 'keys'), Query: 'secret' }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'find_by_name', { SearchDirectory: path.join(ws, 'keys'), Pattern: '*' }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'find', { SearchPath: path.join(ws, '.joserah', 'conversations', 'private'), Pattern: '*.md' }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'code_search', { SearchPath: path.join(ws, '.joserah', 'personal'), Query: 'note' }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'grep_search', { SearchPath: path.join(ws, '.joserah', 'personal'), Query: 'note', Exclude: ['**/private/**'] }).decision, 'allow');
+  assert.strictEqual(pre(ws, 'grep_search', { SearchPath: path.join(ws, 'projects', 'app'), Query: 'hello' }).decision, 'allow');
+  assert.strictEqual(pre(ws, 'grep_search', { SearchPath: ws, Query: 'secret', Includes: ['keys/**'] }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'code_search', { Query: 'secret', Pattern: 'personal/private/*.md' }).decision, 'deny');
+
+  // Extended file tool names + file:// URI support
+  assert.strictEqual(pre(ws, 'view_file', { AbsolutePath: path.join(ws, 'keys', 'secrets.json') }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'view_file', { AbsolutePath: path.join(ws, 'keys', 'AGENTS.md') }).decision, 'allow');
+  assert.strictEqual(pre(ws, 'view_file', { AbsolutePathUri: `file://${path.join(ws, 'keys', 'secrets.json')}` }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'write_to_file', { TargetFile: path.join(ws, 'keys', 'AGENTS.md') }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'replace_file_content', { TargetFile: path.join(ws, 'keys', 'AGENTS.md') }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'read_notebook', { NotebookPath: path.join(ws, 'keys', 'AGENTS.md') }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'move', { Source: path.join(ws, 'projects', 'app', 'a.txt'), Destination: path.join(ws, 'keys', 'a.txt') }).decision, 'deny');
+
+  // Shell search verbs on keys/ and unexcluded recursive searches on .joserah/personal|conversations
+  assert.strictEqual(pre(ws, 'run_command', { CommandLine: 'rg secret keys' }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'run_command', { CommandLine: 'grep -rn foo ./keys' }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'run_command', { CommandLine: 'fd . keys' }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'run_command', { CommandLine: 'du -a keys' }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'run_command', { CommandLine: 'rg foo .joserah/personal' }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'run_command', { CommandLine: `grep -rn foo ${path.join(ws, '.joserah', 'conversations')}` }).decision, 'deny');
+  assert.strictEqual(pre(ws, 'run_command', { CommandLine: "find .joserah -not -path '*/private*'" }).decision, 'allow');
+  assert.strictEqual(pre(ws, 'run_command', { CommandLine: "find .joserah/personal -not -path '*/private*'" }).decision, 'allow');
+  assert.strictEqual(pre(ws, 'run_command', { CommandLine: 'ls .joserah' }).decision, 'allow');
+
+  // hooks.json matcher includes search, listing, and extended tools
+  const hooks = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'hooks.json'), 'utf8'));
+  const preMatcher = hooks.joserah.PreToolUse[0].matcher;
+  for (const tool of ['shell_exec', 'view_file', 'write_to_file', 'replace_file_content', 'grep_search', 'find_by_name', 'list_dir', 'list_directory', 'code_search', 'mquery']) {
+    assert.ok(preMatcher.split('|').includes(tool), `PreToolUse matcher missing ${tool}`);
+  }
+});
+
+test('Review Fix 3: SessionStart deduplicates repeat starts, transcript hits, active rule imports, and Recent learnings', (t) => {
+  const learnedContent = [
+    '# Learned',
+    '',
+    '## 2026-12-29 — Brand new correction not yet in principles',
+    '**Rule:** Always test failing first.',
+    '**Reason:** Caught a silent pass.',
+    '',
+    '## 2026-12-28 — Second correction',
+    '**Rule:** Keep startup lean.',
+    '**Reason:** Faster sessions.',
+    '',
+  ].join('\n');
+
+  // Case A: idempotency by conversationId and single injectSteps entry
+  const ws = makeWorkspace(t, {}, {
+    principles: buildLargePrinciples(),
+  });
+  fs.writeFileSync(path.join(ws, '.joserah', 'learned.md'), learnedContent, 'utf8');
+  const stateDir = tmpdir(t);
+  const first = runAgyHook('SessionStart', {
+    conversationId: 'conv-dedupe', cwd: ws, workspacePaths: [ws],
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+  assert.strictEqual(first.injectSteps.length, 1);
+  const firstText = first.injectSteps[0].systemMessage.systemMessage;
+  assert.ok(firstText.includes('## Principles digest'), 'missing principles digest');
+  assert.ok(firstText.includes('### Recent corrections'), 'missing Recent corrections');
+  assert.ok(!firstText.includes('### Recent learnings (.joserah/learned.md)'), 'Recent learnings should be stripped when digest is present');
+
+  const second = runAgyHook('SessionStart', {
+    conversationId: 'conv-dedupe', cwd: ws, workspacePaths: [ws],
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+  assert.deepStrictEqual(second, {});
+
+  // Case B: transcriptPath already containing standing markers returns {}
+  const transcriptPath = path.join(tmpdir(t), 'transcript.log');
+  fs.writeFileSync(transcriptPath, 'prefix\n## Antigravity Crew Standing Workflow\nalready injected\n', 'utf8');
+  const fromTranscript = runAgyHook('SessionStart', {
+    conversationId: 'conv-transcript', cwd: ws, workspacePaths: [ws], transcriptPath,
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+  assert.deepStrictEqual(fromTranscript, {});
+
+  // Case C: .agents/rules/joserah.md (always_on) imports role + small directives (<20KB) -> skipped completely
+  const wsSmallRule = makeWorkspace(t, {}, {
+    role: '# Role\nUNIQUE-ROLE-BODY-SMALL\n',
+    directives: '# Directives\n\n## Workspace Rules\nUNIQUE-SMALL-DIRECTIVES-BODY\n',
+  });
+  fs.mkdirSync(path.join(wsSmallRule, '.agents', 'rules'), { recursive: true });
+  fs.writeFileSync(
+    path.join(wsSmallRule, '.agents', 'rules', 'joserah.md'),
+    '---\ntrigger: always_on\n---\n@[role](../../JOSERAH-ROLE.md)\n@[directives](../../.joserah/directives.md)\n',
+    'utf8'
+  );
+  const smallRes = runAgyHook('SessionStart', {
+    conversationId: 'conv-small-rule', cwd: wsSmallRule, workspacePaths: [wsSmallRule],
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+  assert.strictEqual(smallRes.injectSteps.length, 1);
+  const smallText = smallRes.injectSteps[0].systemMessage.systemMessage;
+  assert.ok(!smallText.includes('UNIQUE-ROLE-BODY-SMALL'), 'role was duplicated despite active rule import');
+  assert.ok(!smallText.includes('UNIQUE-SMALL-DIRECTIVES-BODY'), 'small directives duplicated despite active rule import');
+
+  // Case D: .agents/rules/joserah.md imports >26KB directives -> injects ONLY tail (<12KB) containing TAIL-MARKER-UNCUT
+  const lines = ['# Directives', ''];
+  for (let i = 0; i < 65; i++) {
+    lines.push(`## Section ${i}`);
+    lines.push(`HEAD-SECTION-${i}: ` + 'Workspace rule text line. '.repeat(16));
+    lines.push('');
+  }
+  lines.push('TAIL-MARKER-UNCUT');
+  const bigDirectives = lines.join('\n') + '\n';
+  assert.ok(Buffer.byteLength(bigDirectives, 'utf8') > 26000, `fixture too small: ${Buffer.byteLength(bigDirectives, 'utf8')}`);
+  const wsBigRule = makeWorkspace(t, {}, {
+    role: '# Role\nUNIQUE-ROLE-BODY-BIG\n',
+    directives: bigDirectives,
+  });
+  fs.mkdirSync(path.join(wsBigRule, '.agents', 'rules'), { recursive: true });
+  fs.writeFileSync(
+    path.join(wsBigRule, '.agents', 'rules', 'joserah.md'),
+    '---\ntrigger: always_on\n---\n@[role](../../JOSERAH-ROLE.md)\n@../../.joserah/directives.md\n',
+    'utf8'
+  );
+  const bigRes = runAgyHook('SessionStart', {
+    conversationId: 'conv-big-rule', cwd: wsBigRule, workspacePaths: [wsBigRule],
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+  assert.strictEqual(bigRes.injectSteps.length, 1);
+  const bigText = bigRes.injectSteps[0].systemMessage.systemMessage;
+  assert.ok(!bigText.includes('UNIQUE-ROLE-BODY-BIG'), 'role duplicated in big rule test');
+  assert.ok(bigText.includes('Standing rules tail (.joserah/directives.md'), 'missing tail header');
+  assert.ok(bigText.includes('TAIL-MARKER-UNCUT'), 'tail marker missing');
+  assert.ok(!bigText.includes('HEAD-SECTION-0:'), 'head of directives should not be duplicated');
+  assert.ok(Buffer.byteLength(bigText.slice(bigText.indexOf('## Standing rules tail')), 'utf8') < 12000, 'tail block must be <12KB');
+
+  // Case E: non-always_on rule file (trigger: model_decision) does NOT suppress SessionStart injection
+  const wsLazyRule = makeWorkspace(t, {}, {
+    role: '# Role\nLAZY-ROLE-MUST-INJECT\n',
+    directives: '# Directives\n\n## Rules\nLAZY-DIRECTIVES-MUST-INJECT\n',
+  });
+  fs.mkdirSync(path.join(wsLazyRule, '.agents', 'rules'), { recursive: true });
+  fs.writeFileSync(
+    path.join(wsLazyRule, '.agents', 'rules', 'optional.md'),
+    '---\ntrigger: model_decision\n---\n@[role](../../JOSERAH-ROLE.md)\n@[directives](../../.joserah/directives.md)\n',
+    'utf8'
+  );
+  const lazyRes = runAgyHook('SessionStart', {
+    conversationId: 'conv-lazy-rule', cwd: wsLazyRule, workspacePaths: [wsLazyRule],
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+  const lazyText = lazyRes.injectSteps[0].systemMessage.systemMessage;
+  assert.ok(lazyText.includes('LAZY-ROLE-MUST-INJECT'), 'model_decision rule wrongly suppressed role');
+  assert.ok(lazyText.includes('LAZY-DIRECTIVES-MUST-INJECT'), 'model_decision rule wrongly suppressed directives');
+});
+
+test('Review Fix 4: PreToolUse tightens search false positives, ancestor leaks, and recursive .joserah shell walks', (t) => {
+  const ws = makeWorkspace(t, { trust: 'owner' });
+  const appDir = path.join(ws, 'projects', 'app');
+  const knowledgeDir = path.join(ws, '.joserah', 'knowledge');
+  const deskDir = path.join(ws, '.joserah', 'desk');
+  const dotJoserah = path.join(ws, '.joserah');
+  fs.mkdirSync(appDir, { recursive: true });
+  fs.mkdirSync(knowledgeDir, { recursive: true });
+  const stateDir = tmpdir(t);
+  const pre = (name, args) => runAgyHook('PreToolUse', {
+    conversationId: 'conv-ancestor-fix', cwd: ws, workspacePaths: [ws],
+    toolCall: { name, args },
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+
+  // False positive fixes: Query text & Include/Pattern scoped outside keys/ ancestors
+  assert.strictEqual(pre('grep_search', { SearchPath: appDir, Query: 'keys' }).decision, 'allow');
+  assert.strictEqual(pre('grep_search', { SearchPath: appDir, Query: 'keys/' }).decision, 'allow');
+  assert.strictEqual(pre('grep_search', { SearchPath: appDir, Query: 'private' }).decision, 'allow');
+  assert.strictEqual(pre('grep_search', { SearchPath: appDir, Query: 'hello', Includes: ['src/keys/**'] }).decision, 'allow');
+  assert.strictEqual(pre('find_by_name', { SearchDirectory: appDir, Pattern: '*keys*' }).decision, 'allow');
+
+  // Literal sensitive paths in Query remain denied
+  assert.strictEqual(pre('grep_search', { SearchPath: appDir, Query: 'keys/secrets.json' }).decision, 'deny');
+  assert.strictEqual(pre('grep_search', { SearchPath: appDir, Query: '.joserah/personal/private' }).decision, 'deny');
+  assert.strictEqual(pre('code_search', { SearchPath: appDir, Query: '.joserah/conversations/private' }).decision, 'deny');
+
+  // Include/Includes targeting keys/ at an ancestor of keys/ stays denied even with Excludes
+  assert.strictEqual(pre('grep_search', { SearchPath: ws, Query: 'secret', Includes: ['keys/**'], Exclude: ['**/private/**', '**/keys/**'] }).decision, 'deny');
+  assert.strictEqual(pre('grep_search', { SearchPath: ws, Query: 'secret', Includes: ['**/keys/**'], Exclude: ['**/private/**', '**/keys/**'] }).decision, 'deny');
+
+  // Ancestor leak fixes: recursive SEARCH_TOOLS on ancestors of keys/ or private/
+  const wsNoExcl = pre('grep_search', { SearchPath: ws, Query: 'foo' });
+  assert.strictEqual(wsNoExcl.decision, 'deny');
+  assert.strictEqual(wsNoExcl.reason, '[privacy] Recursive search at workspace/.joserah root requires scoping SearchPath to a subfolder or excluding keys/ and private/.');
+  assert.strictEqual(pre('grep_search', { SearchPath: ws, Query: 'foo', Exclude: ['**/private/**'] }).decision, 'deny');
+  assert.strictEqual(pre('grep_search', { SearchPath: ws, Query: 'foo', Exclude: ['**/keys/**'] }).decision, 'deny');
+  assert.strictEqual(pre('grep_search', { SearchPath: ws, Query: 'foo', Exclude: ['**/private/**', '**/keys/**'] }).decision, 'allow');
+  assert.strictEqual(pre('grep_search', { SearchPath: ws, Query: 'foo', Excludes: ['**/private/**', '**/keys/**'] }).decision, 'allow');
+
+  assert.strictEqual(pre('grep_search', { SearchPath: dotJoserah, Query: 'foo' }).decision, 'deny');
+  assert.strictEqual(pre('grep_search', { SearchPath: dotJoserah, Query: 'foo', Exclude: ['**/private/**'] }).decision, 'allow');
+  assert.strictEqual(pre('code_search', { SearchPath: path.join(dotJoserah, 'personal'), Query: 'note' }).decision, 'deny');
+  assert.strictEqual(pre('code_search', { SearchPath: path.join(dotJoserah, 'conversations'), Query: 'log' }).decision, 'deny');
+
+  // Non-ancestor subfolders and flat listings stay allowed without Excludes
+  assert.strictEqual(pre('grep_search', { SearchPath: knowledgeDir, Query: 'topic' }).decision, 'allow');
+  assert.strictEqual(pre('grep_search', { SearchPath: deskDir, Query: 'task' }).decision, 'allow');
+  assert.strictEqual(pre('list_dir', { DirectoryPath: ws }).decision, 'allow');
+  assert.strictEqual(pre('list_dir', { DirectoryPath: dotJoserah }).decision, 'allow');
+  assert.strictEqual(pre('list_directory', { DirectoryPath: dotJoserah }).decision, 'allow');
+
+  // Shell recursive walks targeting .joserah itself
+  assert.strictEqual(pre('run_command', { CommandLine: 'rg foo .joserah' }).decision, 'deny');
+  assert.strictEqual(pre('run_command', { CommandLine: 'rg foo .joserah/' }).decision, 'deny');
+  assert.strictEqual(pre('run_command', { CommandLine: 'rg foo ./.joserah' }).decision, 'deny');
+  assert.strictEqual(pre('run_command', { CommandLine: 'find .joserah' }).decision, 'deny');
+  assert.strictEqual(pre('run_command', { CommandLine: 'tree .joserah' }).decision, 'deny');
+  assert.strictEqual(pre('run_command', { CommandLine: 'grep -rn foo .joserah' }).decision, 'deny');
+  assert.strictEqual(pre('run_command', { CommandLine: 'ls -R .joserah' }).decision, 'deny');
+  assert.strictEqual(pre('run_command', { CommandLine: `rg foo ${dotJoserah}` }).decision, 'deny');
+  assert.strictEqual(pre('run_command', { CommandLine: "rg -g '!*private*' foo .joserah" }).decision, 'allow');
+  assert.strictEqual(pre('run_command', { CommandLine: "find .joserah -not -path '*/private*'" }).decision, 'allow');
+  assert.strictEqual(pre('run_command', { CommandLine: 'rg foo .joserah/knowledge' }).decision, 'allow');
+  assert.strictEqual(pre('run_command', { CommandLine: 'ls .joserah' }).decision, 'allow');
 });
