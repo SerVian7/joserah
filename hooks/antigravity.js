@@ -376,13 +376,16 @@ const REL_KEYS_FILE_RE = /(?:^|[\s"'=])(?:\.[\\/])?keys[\\/]+[A-Za-z0-9._*?[\]-]
 const REL_KEYS_DIR_RE = /(?:^|[\s"'=])(?:\.[\\/])?keys(?:[\\/]|(?=\s|$|["']))/i;
 const REL_KEYS_SECRETS_RE = /(?:^|[\s"'=])(?:\.[\\/])?keys[\\/]+secrets\.json\b/i;
 const FS_KEYS_VERB_RE = /^\s*(?:sudo\s+)?(?:ls|dir|find|tree|rm|cp|mv|tar|zip|rsync|chmod|chown|grep|egrep|fgrep|zgrep|rg|ripgrep|ag|ack|fd|fdfind|locate|stat|file|du|cat|head|tail|less|more|bat|strings|xxd|hexdump|od|base64|sed|awk|jq|yq)\b/i;
-const RECURSIVE_SEARCH_VERB_RE = /^\s*(?:sudo\s+)?(?:find|tree|rg|ripgrep|fd|fdfind|ag|ack|du)\b/i;
-const RECURSIVE_FLAG_VERB_RE = /^\s*(?:sudo\s+)?(?:grep|egrep|fgrep|ls)\b[^\n]*\s-(?:[A-Za-z]*[rR][A-Za-z]*|-recursive)\b/;
-const REL_PRIVATE_PARENT_RE = /(?:^|[\s"'=])(?:\.[\\/])?\.joserah(?:[\\/](?:personal|conversations))?(?:[\\/]?)(?=\s|$|["'])/i;
-const PRIVATE_EXCLUDE_FLAG_RE = /(?:--exclude-dir(?:=|\s+)|--exclude(?:=|\s+)|-not\s+-path\s+|!\s*-path\s+|--glob(?:=|\s+)|-g\s+|--ignore-dir(?:=|\s+)|-I\s+)["']?[^"'\s]*private[^"'\s]*["']?/i;
-const SEGMENT_SPLIT_RE = /(?:&&|\|\||[;|\n&`]|(?:\$\())/;
 const ALLOWED_KEYS_SEG_RE = /^\s*node\s+["']?[^\s"']*secret\.js["']?\s+--import\s+|^\s*node\s+["']?[^\s"']*secret-scan\.js["']?(?:\s|$)/;
 const GUEST_CMD_RE = /^\s*(?:sudo\s+)?(?:shutdown|reboot|halt|poweroff|taskkill|kill|pkill|killall|systemctl|service|sc|docker|podman|docker-compose|apt|apt-get|choco|winget|powershell|pwsh|cmd|wmic)(?:\.exe)?(?:\s|$)|^\s*(?:sudo\s+)?(?:npm\s+install\s+-g|pip3?\s+install)(?:\s|$)/i;
+const ALWAYS_RECURSIVE_VERBS = new Set(['rg', 'ripgrep', 'ag', 'ack', 'fd', 'fdfind', 'find', 'tree', 'du']);
+const GREP_FAMILY_VERBS = new Set(['grep', 'egrep', 'fgrep', 'zgrep']);
+const RG_FAMILY_VERBS = new Set(['rg', 'ripgrep', 'ag', 'ack']);
+const SHELL_WRAPPER_VERBS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+const SHELL_WRAPPER_VALUE_FLAGS = new Set(['-o', '+o', '-O', '+O', '--rcfile', '--init-file']);
+const MAX_SHELL_DEPTH = 4;
+const EXCLUDE_KEYS_RE = /(?:^|[^a-z])keys(?:[^a-z]|$)/i;
+const EXCLUDE_PRIVATE_RE = /(?:^|[^a-z])private(?:[^a-z]|$)/i;
 
 const READ_FILE_TOOLS = new Set(['read_file', 'view_file', 'view_file_outline', 'view_code_item', 'read_notebook']);
 const WRITE_FILE_TOOLS = new Set(['write_file', 'edit_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content', 'file_change', 'write_blob', 'move', 'edit_notebook']);
@@ -447,12 +450,916 @@ function mentionsWorkspaceSecrets(seg, root) {
   return Boolean(secrets && secrets.test(seg));
 }
 
-function mentionsUnexcludedPrivateParent(seg, root) {
-  if (!RECURSIVE_SEARCH_VERB_RE.test(seg) && !RECURSIVE_FLAG_VERB_RE.test(seg)) return false;
-  const { privateParent } = workspaceKeysRegexes(root);
-  const hitsParent = REL_PRIVATE_PARENT_RE.test(seg) || Boolean(privateParent && privateParent.test(seg));
-  if (!hitsParent) return false;
-  return !PRIVATE_EXCLUDE_FLAG_RE.test(seg);
+const SHELL_RECURSIVE_DENY_REASON = '[privacy] Recursive shell search/walk covering workspace root or .joserah must scope to a subfolder or explicitly exclude protected directories (e.g. --glob \'!keys/**\' --glob \'!*private*\', --exclude-dir={keys,private}, or -not -path \'*/keys/*\' -not -path \'*/private/*\').';
+
+const GREP_SHORT_VALUE_FLAGS = new Set(['e', 'f', 'm', 'A', 'B', 'C', 'd', 'D']);
+const GREP_LONG_VALUE_FLAGS = new Set([
+  '--regexp', '--file', '--exclude', '--exclude-dir', '--exclude-from', '--include',
+  '--label', '--directories', '--binary-files', '--color', '--colour',
+  '--context', '--after-context', '--before-context', '--max-count', '--group-separator',
+]);
+const RG_SHORT_VALUE_FLAGS = new Set(['e', 'f', 'g', 't', 'T', 'm', 'A', 'B', 'C', 'j', 'E', 'M', 'r']);
+const RG_LONG_VALUE_FLAGS = new Set([
+  '--regexp', '--file', '--glob', '--iglob', '--type', '--type-not', '--type-add',
+  '--max-count', '--context', '--after-context', '--before-context',
+  '--max-depth', '--maxdepth', '--max-filesize', '--threads', '--color', '--colors',
+  '--encoding', '--replace', '--pre', '--pre-glob', '--ignore-file',
+  '--exclude', '--exclude-dir', '--exclude-from', '--include', '--ignore-dir',
+  '--label', '--directories', '--binary-files', '--dfa-size-limit', '--regex-size-limit',
+  '--path-separator', '--sort', '--sortr',
+]);
+const FD_SHORT_VALUE_FLAGS = new Set(['e', 'E', 't', 'd', 'S', 'o', 'j', 'c']);
+const FD_LONG_VALUE_FLAGS = new Set([
+  '--extension', '--exclude', '--type', '--max-depth', '--maxdepth', '--min-depth',
+  '--size', '--changed-within', '--changed-before', '--owner', '--threads', '--color',
+  '--base-directory', '--search-path', '--ignore-file', '--format', '--path-separator',
+  '--strip-cwd-prefix', '--and',
+]);
+const TREE_SHORT_VALUE_FLAGS = new Set(['L', 'P', 'I', 'o', 'H', 'T']);
+const TREE_LONG_VALUE_FLAGS = new Set(['--charset', '--filelimit', '--timefmt', '--sort']);
+const DU_SHORT_VALUE_FLAGS = new Set(['d', 'B', 'X', 't']);
+const DU_LONG_VALUE_FLAGS = new Set([
+  '--max-depth', '--block-size', '--exclude', '--exclude-from', '--time', '--time-style', '--threshold',
+]);
+const LS_SHORT_VALUE_FLAGS = new Set(['I', 'w', 'T']);
+const LS_LONG_VALUE_FLAGS = new Set([
+  '--ignore', '--hide', '--width', '--tabsize', '--time', '--time-style', '--color',
+  '--format', '--sort', '--quoting-style', '--indicator-style', '--block-size',
+]);
+const SUDO_VALUE_FLAGS = new Set(['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U']);
+const STANDALONE_REDIR_RE = /^(?:\d*(?:>>?|<<?|<&|>&|<>|<<<)|&>>?)$/;
+const ATTACHED_REDIR_RE = /^(?:\d*(?:>>?|<<?|<&|>&|<>|<<<)|&>>?).+$/;
+
+function splitTopLevelClauses(cmd) {
+  const clauses = [];
+  let cur = '';
+  let inSingle = false;
+  let inDouble = false;
+  let parenDepth = 0;
+  let braceDepth = 0;
+  let i = 0;
+  while (i < cmd.length) {
+    const ch = cmd[i];
+    if (inSingle) {
+      cur += ch;
+      if (ch === "'") inSingle = false;
+      i += 1;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < cmd.length) {
+      cur += ch + cmd[i + 1];
+      i += 2;
+      continue;
+    }
+    if (inDouble) {
+      cur += ch;
+      if (ch === '"') inDouble = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "'") { inSingle = true; cur += ch; i += 1; continue; }
+    if (ch === '"') { inDouble = true; cur += ch; i += 1; continue; }
+    if (ch === '(') { parenDepth += 1; cur += ch; i += 1; continue; }
+    if (ch === ')') { if (parenDepth > 0) parenDepth -= 1; cur += ch; i += 1; continue; }
+    if (ch === '{' && (cur.trim() === '' || /[({|]\s*$/.test(cur)) && /[\s\n;]/.test(cmd[i + 1] || '')) {
+      braceDepth += 1;
+      cur += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '}' && braceDepth > 0 && (cur.trim() === '' || /[\s;&|({]$/.test(cur)) && (!cmd[i + 1] || /[\s;&|\n)}]/.test(cmd[i + 1]))) {
+      braceDepth -= 1;
+      cur += ch;
+      i += 1;
+      continue;
+    }
+    if (parenDepth === 0 && braceDepth === 0) {
+      if ((ch === '&' && cmd[i + 1] === '&') || (ch === '|' && cmd[i + 1] === '|')) {
+        if (cur.trim()) clauses.push(cur);
+        cur = '';
+        i += 2;
+        continue;
+      }
+      if (ch === ';' || ch === '\n') {
+        if (cur.trim()) clauses.push(cur);
+        cur = '';
+        i += 1;
+        continue;
+      }
+      if (ch === '&') {
+        const prev = cur.slice(-1);
+        const next = cmd[i + 1] || '';
+        if (prev === '>' || prev === '<' || next === '>') {
+          cur += ch;
+          i += 1;
+          continue;
+        }
+        if (cur.trim()) clauses.push(cur);
+        cur = '';
+        i += 1;
+        continue;
+      }
+    }
+    cur += ch;
+    i += 1;
+  }
+  if (cur.trim()) clauses.push(cur);
+  return clauses;
+}
+
+function splitTopLevelPipes(clause) {
+  const stages = [];
+  let cur = '';
+  let inSingle = false;
+  let inDouble = false;
+  let parenDepth = 0;
+  let braceDepth = 0;
+  let i = 0;
+  while (i < clause.length) {
+    const ch = clause[i];
+    if (inSingle) {
+      cur += ch;
+      if (ch === "'") inSingle = false;
+      i += 1;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < clause.length) {
+      cur += ch + clause[i + 1];
+      i += 2;
+      continue;
+    }
+    if (inDouble) {
+      cur += ch;
+      if (ch === '"') inDouble = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "'") { inSingle = true; cur += ch; i += 1; continue; }
+    if (ch === '"') { inDouble = true; cur += ch; i += 1; continue; }
+    if (ch === '(') { parenDepth += 1; cur += ch; i += 1; continue; }
+    if (ch === ')') { if (parenDepth > 0) parenDepth -= 1; cur += ch; i += 1; continue; }
+    if (ch === '{' && (cur.trim() === '' || /[({|]\s*$/.test(cur)) && /[\s\n;]/.test(clause[i + 1] || '')) {
+      braceDepth += 1;
+      cur += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '}' && braceDepth > 0 && (cur.trim() === '' || /[\s;&|({]$/.test(cur)) && (!clause[i + 1] || /[\s;&|\n)}]/.test(clause[i + 1]))) {
+      braceDepth -= 1;
+      cur += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '|' && parenDepth === 0 && braceDepth === 0) {
+      if (clause[i + 1] === '|') {
+        cur += '||';
+        i += 2;
+        continue;
+      }
+      if (clause[i + 1] === '&') {
+        if (cur.trim()) stages.push(cur);
+        cur = '';
+        i += 2;
+        continue;
+      }
+      if (cur.trim()) stages.push(cur);
+      cur = '';
+      i += 1;
+      continue;
+    }
+    cur += ch;
+    i += 1;
+  }
+  if (cur.trim()) stages.push(cur);
+  return stages;
+}
+
+function unwrapShellGroup(seg) {
+  let start = 0;
+  while (start < seg.length && /\s/.test(seg[start])) start += 1;
+  if (start >= seg.length) return null;
+  const opener = seg[start];
+  if (opener !== '(' && !(opener === '{' && /[\s\n;]/.test(seg[start + 1] || ''))) {
+    return null;
+  }
+  let depth = 1;
+  let inSingle = false;
+  let inDouble = false;
+  let i = start + 1;
+  while (i < seg.length && depth > 0) {
+    const ch = seg[i];
+    if (inSingle) {
+      if (ch === "'") inSingle = false;
+      i += 1;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < seg.length) {
+      i += 2;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '"') inDouble = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "'") { inSingle = true; i += 1; continue; }
+    if (ch === '"') { inDouble = true; i += 1; continue; }
+    if (opener === '(') {
+      if (ch === '(') depth += 1;
+      else if (ch === ')') depth -= 1;
+    } else {
+      const prev = seg[i - 1] || '';
+      const next = seg[i + 1] || '';
+      if (ch === '{' && /[\s;&|({]/.test(prev) && /[\s\n;]/.test(next)) depth += 1;
+      else if (ch === '}' && /[\s;&|({]/.test(prev) && (!next || /[\s;&|\n)}]/.test(next))) depth -= 1;
+    }
+    i += 1;
+  }
+  if (depth !== 0) return null;
+  const inner = seg.slice(start + 1, i - 1);
+  const rest = seg.slice(i).trim();
+  return { kind: opener === '(' ? 'subshell' : 'brace', inner, rest };
+}
+
+function extractShellWrapperCommand(stageSeg) {
+  const tokens = stripCommandPrefix(tokenizeShell(stageSeg));
+  if (!tokens.length) return null;
+  const verb = path.basename(tokens[0].value).toLowerCase();
+  if (!SHELL_WRAPPER_VERBS.has(verb)) return null;
+  let hasCommandFlag = false;
+  for (let i = 1; i < tokens.length; i += 1) {
+    const v = tokens[i].value;
+    if (v === '--') {
+      return (hasCommandFlag && i + 1 < tokens.length) ? tokens[i + 1].value : null;
+    }
+    if (v === '--command') {
+      return i + 1 < tokens.length ? tokens[i + 1].value : null;
+    }
+    if (v.startsWith('--command=')) {
+      return v.slice('--command='.length);
+    }
+    if (SHELL_WRAPPER_VALUE_FLAGS.has(v)) {
+      i += 1;
+      continue;
+    }
+    if (v.startsWith('--')) continue;
+    if (v.startsWith('-') && v.length > 1) {
+      const flags = v.slice(1);
+      if (flags.includes('c')) hasCommandFlag = true;
+      if (flags.endsWith('o') || flags.endsWith('O')) i += 1;
+      continue;
+    }
+    if (v.startsWith('+') && v.length > 1) {
+      const flags = v.slice(1);
+      if (flags.endsWith('o') || flags.endsWith('O')) i += 1;
+      continue;
+    }
+    return hasCommandFlag ? v : null;
+  }
+  return null;
+}
+
+function checkDirectVaultAndPrivate(cmd) {
+  const bareVault = [...cmd.matchAll(/\bnode\s+["']?[^\s"']*secret\.js["']?\s+(?!--)\S/g)]
+    .some((m) => !/\$\(\s*$/.test(cmd.slice(0, m.index)));
+  if (bareVault) {
+    return {
+      decision: 'deny',
+      reason: '[vault] Do not look at the value. Call `node .joserah/tools/secret.js <name>` only inside $(...) of the command that uses it; `--list` shows the names.',
+    };
+  }
+  if (PRIVATE_PATH_RE.test(cmd)) {
+    return { decision: 'deny', reason: '[privacy] Shell access to private workspace directories is blocked.' };
+  }
+  return null;
+}
+
+function extractCommandSubstitutions(text) {
+  const subs = [];
+  let inSingle = false;
+  let inDouble = false;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (inSingle) {
+      if (ch === "'") inSingle = false;
+      i += 1;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < text.length) {
+      i += 2;
+      continue;
+    }
+    if (ch === "'" && !inDouble) { inSingle = true; i += 1; continue; }
+    if (ch === '"') { inDouble = !inDouble; i += 1; continue; }
+    if (ch === '$' && text[i + 1] === '(' && text[i + 2] !== '(') {
+      let depth = 1;
+      let j = i + 2;
+      let subSingle = false;
+      let subDouble = false;
+      while (j < text.length && depth > 0) {
+        const sc = text[j];
+        if (subSingle) {
+          if (sc === "'") subSingle = false;
+          j += 1;
+          continue;
+        }
+        if (sc === '\\' && j + 1 < text.length) {
+          j += 2;
+          continue;
+        }
+        if (sc === "'" && !subDouble) { subSingle = true; j += 1; continue; }
+        if (sc === '"') { subDouble = !subDouble; j += 1; continue; }
+        if (!subDouble) {
+          if (sc === '(') depth += 1;
+          else if (sc === ')') depth -= 1;
+        }
+        j += 1;
+      }
+      const inner = text.slice(i + 2, depth === 0 ? j - 1 : j).trim();
+      if (inner) subs.push(inner);
+      i = j;
+      continue;
+    }
+    if (ch === '`') {
+      let j = i + 1;
+      let inner = '';
+      while (j < text.length) {
+        if (text[j] === '\\' && j + 1 < text.length && (text[j + 1] === '`' || text[j + 1] === '\\' || text[j + 1] === '$')) {
+          inner += text[j + 1];
+          j += 2;
+          continue;
+        }
+        if (text[j] === '`') break;
+        inner += text[j];
+        j += 1;
+      }
+      if (inner.trim()) subs.push(inner.trim());
+      i = j + 1;
+      continue;
+    }
+    i += 1;
+  }
+  return subs;
+}
+
+function tokenizeShell(seg) {
+  const tokens = [];
+  let i = 0;
+  while (i < seg.length) {
+    while (i < seg.length && /\s/.test(seg[i])) i += 1;
+    if (i >= seg.length) break;
+    let value = '';
+    let hasDynamic = false;
+    let quoted = false;
+    let inSingle = false;
+    let inDouble = false;
+    while (i < seg.length) {
+      const ch = seg[i];
+      if (inSingle) {
+        if (ch === "'") { inSingle = false; i += 1; continue; }
+        value += ch;
+        i += 1;
+        continue;
+      }
+      if (inDouble) {
+        if (ch === '\\' && i + 1 < seg.length) {
+          const next = seg[i + 1];
+          if (next === '"' || next === '\\' || next === '$' || next === '`') {
+            value += next;
+          } else {
+            value += ch + next;
+          }
+          i += 2;
+          continue;
+        }
+        if (ch === '"') { inDouble = false; i += 1; continue; }
+        if (ch === '$' || ch === '`') hasDynamic = true;
+        value += ch;
+        i += 1;
+        continue;
+      }
+      if (/\s/.test(ch)) break;
+      if (ch === '\\' && i + 1 < seg.length) {
+        value += seg[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === "'") { inSingle = true; quoted = true; i += 1; continue; }
+      if (ch === '"') { inDouble = true; quoted = true; i += 1; continue; }
+      if (ch === '$' || ch === '`') hasDynamic = true;
+      value += ch;
+      i += 1;
+    }
+    if (!quoted && STANDALONE_REDIR_RE.test(value)) {
+      // Skip redirection operator and the following word
+      while (i < seg.length && /\s/.test(seg[i])) i += 1;
+      let rs = false;
+      let rd = false;
+      while (i < seg.length) {
+        const ch = seg[i];
+        if (rs) { if (ch === "'") rs = false; i += 1; continue; }
+        if (ch === '\\' && i + 1 < seg.length) { i += 2; continue; }
+        if (rd) { if (ch === '"') rd = false; i += 1; continue; }
+        if (/\s/.test(ch)) break;
+        if (ch === "'") rs = true;
+        else if (ch === '"') rd = true;
+        i += 1;
+      }
+      continue;
+    }
+    if (!quoted && ATTACHED_REDIR_RE.test(value)) {
+      continue;
+    }
+    tokens.push({ value, hasDynamic, quoted });
+  }
+  return tokens;
+}
+
+function stripCommandPrefix(tokens) {
+  let idx = 0;
+  while (idx < tokens.length) {
+    while (idx < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx].value)) idx += 1;
+    if (idx < tokens.length && path.basename(tokens[idx].value) === 'sudo') {
+      idx += 1;
+      while (idx < tokens.length) {
+        const v = tokens[idx].value;
+        if (v === '--') { idx += 1; break; }
+        if (!v.startsWith('-') || v === '-') break;
+        if (SUDO_VALUE_FLAGS.has(v)) { idx += 2; continue; }
+        idx += 1;
+      }
+      continue;
+    }
+    break;
+  }
+  return tokens.slice(idx);
+}
+
+function applyCdTarget(tokens, effectiveCwd, root) {
+  if (!tokens.length || path.basename(tokens[0].value) !== 'cd') return null;
+  let idx = 1;
+  while (idx < tokens.length && (tokens[idx].value === '-L' || tokens[idx].value === '-P' || tokens[idx].value === '--')) {
+    const prev = tokens[idx].value;
+    idx += 1;
+    if (prev === '--') break;
+  }
+  if (idx >= tokens.length) return os.homedir();
+  const target = tokens[idx];
+  const val = target.value;
+  if (val === '~') return os.homedir();
+  if (target.hasDynamic || val === '-' || val.includes('$') || val.includes('`')) return root;
+  if (val.startsWith('~/')) return path.resolve(os.homedir(), val.slice(2));
+  return path.resolve(effectiveCwd, val);
+}
+
+function parseOptionDrivenArgs(args, shortValueFlags, longValueFlags, options = {}) {
+  const positionals = [];
+  const parsedFlags = [];
+  let afterDoubleDash = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const tok = args[i];
+    const v = tok.value;
+    if (!afterDoubleDash && options.stopAt && options.stopAt.has(v)) break;
+    if (!afterDoubleDash && v === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && v.startsWith('--') && v.length > 2) {
+      const eq = v.indexOf('=');
+      if (eq !== -1) {
+        const flag = v.slice(0, eq);
+        const val = v.slice(eq + 1);
+        parsedFlags.push({ flag, val, tok });
+      } else if (longValueFlags.has(v)) {
+        const nextTok = i + 1 < args.length ? args[i + 1] : null;
+        if (nextTok) i += 1;
+        parsedFlags.push({ flag: v, val: nextTok ? nextTok.value : '', valTok: nextTok, tok });
+      } else {
+        parsedFlags.push({ flag: v, val: null, tok });
+      }
+      continue;
+    }
+    if (!afterDoubleDash && v.startsWith('-') && v.length > 1) {
+      for (let j = 1; j < v.length; j += 1) {
+        const sc = v[j];
+        const flag = `-${sc}`;
+        if (shortValueFlags.has(sc)) {
+          if (j + 1 < v.length) {
+            const attached = v.slice(j + 1);
+            parsedFlags.push({ flag, val: attached, valTok: { value: attached, hasDynamic: tok.hasDynamic, quoted: tok.quoted }, tok });
+          } else {
+            const nextTok = i + 1 < args.length ? args[i + 1] : null;
+            if (nextTok) i += 1;
+            parsedFlags.push({ flag, val: nextTok ? nextTok.value : '', valTok: nextTok, tok });
+          }
+          break;
+        }
+        parsedFlags.push({ flag, val: null, tok });
+      }
+      continue;
+    }
+    positionals.push(tok);
+  }
+  return { positionals, parsedFlags };
+}
+
+function matchesNeedle(val, needle) {
+  if (!val) return false;
+  return needle === 'keys' ? EXCLUDE_KEYS_RE.test(val) : EXCLUDE_PRIVATE_RE.test(val);
+}
+
+function hasExclusionFor(verb, args, parsedFlags, needle) {
+  if (RG_FAMILY_VERBS.has(verb)) {
+    for (const pf of parsedFlags) {
+      if (pf.flag === '--glob' || pf.flag === '--iglob' || pf.flag === '-g') {
+        const val = String(pf.val || '').trim();
+        if (val.startsWith('!') && matchesNeedle(val.slice(1), needle)) return true;
+      } else if (pf.flag === '--ignore-dir' || pf.flag === '--exclude-dir' || pf.flag === '--exclude') {
+        if (matchesNeedle(pf.val, needle)) return true;
+      }
+    }
+    return false;
+  }
+  if (GREP_FAMILY_VERBS.has(verb)) {
+    for (const pf of parsedFlags) {
+      if (pf.flag === '--exclude-dir' || pf.flag === '--exclude') {
+        if (matchesNeedle(pf.val, needle)) return true;
+      }
+    }
+    return false;
+  }
+  if (verb === 'fd' || verb === 'fdfind') {
+    for (const pf of parsedFlags) {
+      if (pf.flag === '-E' || pf.flag === '--exclude') {
+        if (matchesNeedle(pf.val, needle)) return true;
+      }
+    }
+    return false;
+  }
+  if (verb === 'tree') {
+    for (const pf of parsedFlags) {
+      if (pf.flag === '-I') {
+        if (matchesNeedle(pf.val, needle)) return true;
+      }
+    }
+    return false;
+  }
+  if (verb === 'du') {
+    for (const pf of parsedFlags) {
+      if (pf.flag === '--exclude') {
+        if (matchesNeedle(pf.val, needle)) return true;
+      }
+    }
+    return false;
+  }
+  if (verb === 'ls') {
+    for (const pf of parsedFlags) {
+      if (pf.flag === '-I' || pf.flag === '--ignore' || pf.flag === '--hide') {
+        if (matchesNeedle(pf.val, needle)) return true;
+      }
+    }
+    return false;
+  }
+  if (verb === 'find') {
+    for (let i = 0; i < args.length; i += 1) {
+      const cur = args[i].value;
+      const next = i + 1 < args.length ? args[i + 1].value : '';
+      const next2 = i + 2 < args.length ? args[i + 2].value : '';
+      const next3 = i + 3 < args.length ? args[i + 3].value : '';
+      if ((cur === '-not' || cur === '!') && (next === '-path' || next === '-ipath' || next === '-name' || next === '-iname' || next === '-wholename' || next === '-iwholename')) {
+        if (matchesNeedle(next2, needle)) return true;
+      }
+      if ((cur === '-path' || cur === '-ipath' || cur === '-name' || cur === '-iname' || cur === '-wholename' || cur === '-iwholename') &&
+          (next2 === '-prune' || next3 === '-prune')) {
+        if (matchesNeedle(next, needle)) return true;
+      }
+    }
+    return false;
+  }
+  return false;
+}
+
+function resolveSearchTarget(tok, baseCwd, root) {
+  const raw = tok.value;
+  if (tok.hasDynamic || raw.includes('$') || raw.includes('`')) return path.resolve(root);
+  let expanded = raw;
+  if (expanded === '~') expanded = os.homedir();
+  else if (expanded.startsWith('~/')) expanded = path.resolve(os.homedir(), expanded.slice(2));
+
+  if (/[*?[]/.test(expanded)) {
+    const isAbs = expanded.startsWith('/') || /^[A-Za-z]:[\\/]/.test(expanded);
+    const sepRe = /[\\/]/;
+    const parts = expanded.split(sepRe);
+    const wildIdx = parts.findIndex((p) => /[*?[]/.test(p));
+    const prefixParts = wildIdx === -1 ? parts : parts.slice(0, wildIdx);
+    if (isAbs) {
+      const joined = prefixParts.join('/');
+      if (!joined) return path.resolve('/');
+      if (/^[A-Za-z]:$/.test(joined)) return path.resolve(`${joined}/`);
+      return path.resolve(joined.startsWith('/') ? joined : `/${joined}`);
+    }
+    const relPrefix = prefixParts.length ? prefixParts.join('/') : '.';
+    return path.resolve(baseCwd, relPrefix);
+  }
+  return path.resolve(baseCwd, expanded);
+}
+
+function resolveRecursiveTargets(verb, args, pipeIndex) {
+  if (verb === 'find') {
+    let i = 0;
+    while (i < args.length) {
+      const v = args[i].value;
+      if (v === '-H' || v === '-L' || v === '-P' || /^-O\d*$/.test(v)) { i += 1; continue; }
+      if (v === '-D') { i += 2; continue; }
+      break;
+    }
+    const paths = [];
+    while (i < args.length) {
+      const v = args[i].value;
+      if (v.startsWith('-') || v === '(' || v === '!' || v === ',') break;
+      paths.push(args[i]);
+      i += 1;
+    }
+    return {
+      isRecursive: true,
+      pathTokens: paths.length ? paths : [{ value: '.', hasDynamic: false, quoted: false }],
+      parsedFlags: [],
+      baseOverride: null,
+    };
+  }
+
+  if (GREP_FAMILY_VERBS.has(verb)) {
+    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, GREP_SHORT_VALUE_FLAGS, GREP_LONG_VALUE_FLAGS);
+    const isRecursive = parsedFlags.some((pf) => (
+      pf.flag === '-r' ||
+      pf.flag === '-R' ||
+      pf.flag === '--recursive' ||
+      pf.flag === '--dereference-recursive' ||
+      ((pf.flag === '-d' || pf.flag === '--directories') && pf.val === 'recurse')
+    ));
+    if (!isRecursive) return { isRecursive: false, pathTokens: [], parsedFlags, baseOverride: null };
+    const hasExplicitPattern = parsedFlags.some((pf) => pf.flag === '-e' || pf.flag === '--regexp' || pf.flag === '-f' || pf.flag === '--file');
+    let pathTokens = hasExplicitPattern ? positionals : positionals.slice(1);
+    if (!pathTokens.length && pipeIndex === 0) {
+      pathTokens = [{ value: '.', hasDynamic: false, quoted: false }];
+    }
+    return { isRecursive: true, pathTokens, parsedFlags, baseOverride: null };
+  }
+
+  if (RG_FAMILY_VERBS.has(verb)) {
+    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, RG_SHORT_VALUE_FLAGS, RG_LONG_VALUE_FLAGS);
+    const hasExplicitPattern = parsedFlags.some((pf) => pf.flag === '-e' || pf.flag === '--regexp' || pf.flag === '-f' || pf.flag === '--file');
+    let pathTokens = hasExplicitPattern ? positionals : positionals.slice(1);
+    if (!pathTokens.length && pipeIndex === 0) {
+      pathTokens = [{ value: '.', hasDynamic: false, quoted: false }];
+    }
+    return { isRecursive: true, pathTokens, parsedFlags, baseOverride: null };
+  }
+
+  if (verb === 'fd' || verb === 'fdfind') {
+    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, FD_SHORT_VALUE_FLAGS, FD_LONG_VALUE_FLAGS, {
+      stopAt: new Set(['-x', '--exec', '-X', '--exec-batch']),
+    });
+    const explicitSearchPaths = [];
+    let baseOverride = null;
+    for (const pf of parsedFlags) {
+      if (pf.flag === '--search-path' && pf.val) {
+        explicitSearchPaths.push(pf.valTok || { value: pf.val, hasDynamic: pf.val.includes('$') || pf.val.includes('`'), quoted: false });
+      } else if (pf.flag === '--base-directory' && pf.val) {
+        baseOverride = pf.valTok || { value: pf.val, hasDynamic: pf.val.includes('$') || pf.val.includes('`'), quoted: false };
+      }
+    }
+    let pathTokens = [...explicitSearchPaths, ...positionals.slice(1)];
+    if (!pathTokens.length) {
+      pathTokens = baseOverride ? [baseOverride] : [{ value: '.', hasDynamic: false, quoted: false }];
+    }
+    return { isRecursive: true, pathTokens, parsedFlags, baseOverride };
+  }
+
+  if (verb === 'tree') {
+    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, TREE_SHORT_VALUE_FLAGS, TREE_LONG_VALUE_FLAGS);
+    return {
+      isRecursive: true,
+      pathTokens: positionals.length ? positionals : [{ value: '.', hasDynamic: false, quoted: false }],
+      parsedFlags,
+      baseOverride: null,
+    };
+  }
+
+  if (verb === 'du') {
+    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, DU_SHORT_VALUE_FLAGS, DU_LONG_VALUE_FLAGS);
+    return {
+      isRecursive: true,
+      pathTokens: positionals.length ? positionals : [{ value: '.', hasDynamic: false, quoted: false }],
+      parsedFlags,
+      baseOverride: null,
+    };
+  }
+
+  if (verb === 'ls') {
+    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, LS_SHORT_VALUE_FLAGS, LS_LONG_VALUE_FLAGS);
+    const isRecursive = parsedFlags.some((pf) => pf.flag === '-R' || pf.flag === '--recursive');
+    if (!isRecursive) return { isRecursive: false, pathTokens: [], parsedFlags, baseOverride: null };
+    return {
+      isRecursive: true,
+      pathTokens: positionals.length ? positionals : [{ value: '.', hasDynamic: false, quoted: false }],
+      parsedFlags,
+      baseOverride: null,
+    };
+  }
+
+  return { isRecursive: false, pathTokens: [], parsedFlags: [], baseOverride: null };
+}
+
+function checkRecursiveSearchStage(stageSeg, pipeIndex, effectiveCwd, ctx) {
+  const rawTokens = tokenizeShell(stageSeg);
+  const tokens = stripCommandPrefix(rawTokens);
+  if (!tokens.length) return null;
+  const verb = path.basename(tokens[0].value).toLowerCase();
+  if (!ALWAYS_RECURSIVE_VERBS.has(verb) && !GREP_FAMILY_VERBS.has(verb) && verb !== 'ls') return null;
+
+  const args = tokens.slice(1);
+  const { isRecursive, pathTokens, parsedFlags, baseOverride } = resolveRecursiveTargets(verb, args, pipeIndex);
+  if (!isRecursive || !pathTokens.length) return null;
+
+  const baseCwd = baseOverride ? resolveSearchTarget(baseOverride, effectiveCwd, ctx.root) : effectiveCwd;
+  const hasKeysExclude = hasExclusionFor(verb, args, parsedFlags, 'keys');
+  const hasPrivateExclude = hasExclusionFor(verb, args, parsedFlags, 'private');
+
+  for (const tok of pathTokens) {
+    const dir = resolveSearchTarget(tok, baseCwd, ctx.root);
+    if (isInside(dir, ctx.keysDir)) {
+      return { decision: 'deny', reason: '[vault] Direct shell search/walk inside keys/ is blocked.' };
+    }
+    if (isInside(dir, ctx.personalPrivate) || isInside(dir, ctx.conversationsPrivate)) {
+      return { decision: 'deny', reason: '[privacy] Shell search/walk inside private workspace directories is blocked.' };
+    }
+    if (ctx.trust === 'guest' && (!isInside(dir, ctx.root) || ctx.hostPaths.some((hp) => isInside(dir, hp) || isInside(hp, dir)))) {
+      return { decision: 'deny', reason: '[guest] Shell search/walk outside this guest workspace is blocked.' };
+    }
+    const needsKeysExclude = isInside(ctx.keysDir, dir);
+    const needsPrivateExclude = isInside(ctx.personalPrivate, dir) || isInside(ctx.conversationsPrivate, dir);
+    if ((needsKeysExclude && !hasKeysExclude) || (needsPrivateExclude && !hasPrivateExclude)) {
+      return { decision: 'deny', reason: SHELL_RECURSIVE_DENY_REASON };
+    }
+  }
+  return null;
+}
+
+function stripExclusionFlagsForKeysCheck(stageSeg) {
+  const rawTokens = tokenizeShell(stageSeg);
+  const tokens = stripCommandPrefix(rawTokens);
+  if (!tokens.length) return stageSeg;
+  const verb = path.basename(tokens[0].value).toLowerCase();
+  if (!ALWAYS_RECURSIVE_VERBS.has(verb) && !GREP_FAMILY_VERBS.has(verb) && verb !== 'ls') {
+    return stageSeg;
+  }
+  const hasSecretsRef = (s) => /secrets\.json/i.test(String(s || ''));
+  let out = stageSeg;
+  const esc = (s) => escapeReg(s);
+
+  if (GREP_FAMILY_VERBS.has(verb) || RG_FAMILY_VERBS.has(verb)) {
+    out = out.replace(/(?:^|\s)--(?:exclude-dir|exclude|ignore-dir)(?:=|\s+)(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
+      hasSecretsRef(m) ? m : ' '
+    ));
+  }
+  if (RG_FAMILY_VERBS.has(verb)) {
+    out = out.replace(/(?:^|\s)(?:--glob|--iglob|-g)(?:=|\s+)(?:"![^"]*"|'![^']*'|![^\s]+)/gi, (m) => (
+      hasSecretsRef(m) ? m : ' '
+    ));
+  }
+  if (verb === 'fd' || verb === 'fdfind') {
+    out = out.replace(/(?:^|\s)(?:--exclude(?:=|\s+)|-E\s*)(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
+      hasSecretsRef(m) ? m : ' '
+    ));
+  }
+  if (verb === 'tree') {
+    out = out.replace(/(?:^|\s)-I\s*(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
+      hasSecretsRef(m) ? m : ' '
+    ));
+  }
+  if (verb === 'du') {
+    out = out.replace(/(?:^|\s)--exclude(?:=|\s+)(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
+      hasSecretsRef(m) ? m : ' '
+    ));
+  }
+  if (verb === 'ls') {
+    out = out.replace(/(?:^|\s)(?:--ignore|--hide|-I)(?:=|\s+)(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
+      hasSecretsRef(m) ? m : ' '
+    ));
+  }
+  if (verb === 'find') {
+    const args = tokens.slice(1);
+    for (let i = 0; i < args.length; i += 1) {
+      const cur = args[i].value;
+      const next = i + 1 < args.length ? args[i + 1].value : '';
+      const next2 = i + 2 < args.length ? args[i + 2].value : '';
+      if ((cur === '-not' || cur === '!') &&
+          (next === '-path' || next === '-ipath' || next === '-name' || next === '-iname' || next === '-wholename' || next === '-iwholename') &&
+          !hasSecretsRef(next2)) {
+        out = out.replace(new RegExp(`(?:${esc(cur)})\\s+${esc(next)}\\s+["']?${esc(next2)}["']?`, 'g'), ' ');
+      }
+      if ((cur === '-path' || cur === '-ipath' || cur === '-name' || cur === '-iname' || cur === '-wholename' || cur === '-iwholename') &&
+          !hasSecretsRef(next) &&
+          (next2 === '-prune' || (i + 3 < args.length && args[i + 3].value === '-prune'))) {
+        out = out.replace(new RegExp(`${esc(cur)}\\s+["']?${esc(next)}["']?`, 'g'), ' ');
+      }
+    }
+  }
+  return out;
+}
+
+function checkShellCommand(cmd, initialCwd, ctx, depth = 0) {
+  if (depth > MAX_SHELL_DEPTH) {
+    return { decision: 'deny', reason: '[privacy] Nested shell wrapper/subshell depth limit exceeded.' };
+  }
+  let effectiveCwd = path.resolve(initialCwd);
+  const clauses = splitTopLevelClauses(cmd);
+  for (const clause of clauses) {
+    const pipeline = splitTopLevelPipes(clause);
+    if (pipeline.length === 1 && !unwrapShellGroup(pipeline[0])) {
+      const cdTokens = stripCommandPrefix(tokenizeShell(pipeline[0]));
+      const nextCwd = applyCdTarget(cdTokens, effectiveCwd, ctx.root);
+      if (nextCwd !== null) {
+        const subs = extractCommandSubstitutions(pipeline[0]);
+        for (const sub of subs) {
+          const subDeny = checkShellCommand(sub, effectiveCwd, ctx, depth + 1);
+          if (subDeny) return subDeny;
+        }
+        effectiveCwd = nextCwd;
+        const seg = pipeline[0].replace(/^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*/, '');
+        const stripped = seg.replace(KEYS_AGENTS_MD_RE, '');
+        if (mentionsWorkspaceKeys(stripped, ctx.root)) {
+          const directSecrets = mentionsWorkspaceSecrets(seg, ctx.root);
+          if (directSecrets || !ALLOWED_KEYS_SEG_RE.test(seg)) {
+            return {
+              decision: 'deny',
+              reason: '[vault] Direct shell access to keys/ is blocked. Only `node .joserah/tools/secret.js --import ...` or `secret-scan.js` may touch keys/ (never keys/secrets.json directly).',
+            };
+          }
+        }
+        continue;
+      }
+    }
+
+    for (let pipeIndex = 0; pipeIndex < pipeline.length; pipeIndex += 1) {
+      const stageSeg = pipeline[pipeIndex];
+      const group = unwrapShellGroup(stageSeg);
+      if (group) {
+        const groupDeny = checkShellCommand(group.inner, effectiveCwd, ctx, depth + 1);
+        if (groupDeny) return groupDeny;
+        if (group.rest) {
+          const restDirect = checkDirectVaultAndPrivate(group.rest);
+          if (restDirect) return restDirect;
+          const restSubs = extractCommandSubstitutions(group.rest);
+          for (const sub of restSubs) {
+            const subDeny = checkShellCommand(sub, effectiveCwd, ctx, depth + 1);
+            if (subDeny) return subDeny;
+          }
+          const restStripped = group.rest.replace(KEYS_AGENTS_MD_RE, '');
+          if (mentionsWorkspaceKeys(restStripped, ctx.root) || mentionsWorkspaceSecrets(group.rest, ctx.root)) {
+            return {
+              decision: 'deny',
+              reason: '[vault] Direct shell access to keys/ is blocked. Only `node .joserah/tools/secret.js --import ...` or `secret-scan.js` may touch keys/ (never keys/secrets.json directly).',
+            };
+          }
+        }
+        continue;
+      }
+
+      const subs = extractCommandSubstitutions(stageSeg);
+      for (const sub of subs) {
+        const subDeny = checkShellCommand(sub, effectiveCwd, ctx, depth + 1);
+        if (subDeny) return subDeny;
+      }
+
+      const seg = stageSeg.replace(/^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*/, '');
+      const stripped = stripExclusionFlagsForKeysCheck(seg).replace(KEYS_AGENTS_MD_RE, '');
+      if (mentionsWorkspaceKeys(stripped, ctx.root) || mentionsWorkspaceSecrets(seg, ctx.root)) {
+        const directSecrets = mentionsWorkspaceSecrets(seg, ctx.root);
+        if (directSecrets || !ALLOWED_KEYS_SEG_RE.test(seg)) {
+          return {
+            decision: 'deny',
+            reason: '[vault] Direct shell access to keys/ is blocked. Only `node .joserah/tools/secret.js --import ...` or `secret-scan.js` may touch keys/ (never keys/secrets.json directly).',
+          };
+        }
+      }
+      const inlineCmd = extractShellWrapperCommand(stageSeg);
+      if (inlineCmd !== null) {
+        const directDeny = checkDirectVaultAndPrivate(inlineCmd);
+        if (directDeny) return directDeny;
+        const wrapDeny = checkShellCommand(inlineCmd, effectiveCwd, ctx, depth + 1);
+        if (wrapDeny) return wrapDeny;
+      }
+      const recDeny = checkRecursiveSearchStage(stageSeg, pipeIndex, effectiveCwd, ctx);
+      if (recDeny) return recDeny;
+      if (ctx.trust === 'guest' && GUEST_CMD_RE.test(seg)) {
+        return { decision: 'deny', reason: '[guest] Machine-control command is blocked in a guest workspace.' };
+      }
+    }
+  }
+  return null;
 }
 
 function extractStringValues(args, keys) {
@@ -611,37 +1518,18 @@ function handlePreToolUse(root, sessionCwd, input) {
     if (cmd === undefined) {
       return { decision: 'deny', reason: `[vault] PreToolUse guard failed closed: missing command line for ${toolName}.` };
     }
-    const bareVault = [...cmd.matchAll(/\bnode\s+["']?[^\s"']*secret\.js["']?\s+(?!--)\S/g)]
-      .some((m) => !/\$\(\s*$/.test(cmd.slice(0, m.index)));
-    if (bareVault) {
-      return {
-        decision: 'deny',
-        reason: '[vault] Do not look at the value. Call `node .joserah/tools/secret.js <name>` only inside $(...) of the command that uses it; `--list` shows the names.',
-      };
-    }
-    if (PRIVATE_PATH_RE.test(cmd)) {
-      return { decision: 'deny', reason: '[privacy] Shell access to private workspace directories is blocked.' };
-    }
-    const segments = cmd.split(SEGMENT_SPLIT_RE);
-    for (const rawSeg of segments) {
-      const seg = rawSeg.replace(/^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*/, '');
-      const stripped = seg.replace(KEYS_AGENTS_MD_RE, '');
-      if (mentionsWorkspaceKeys(stripped, root)) {
-        const directSecrets = mentionsWorkspaceSecrets(seg, root);
-        if (directSecrets || !ALLOWED_KEYS_SEG_RE.test(seg)) {
-          return {
-            decision: 'deny',
-            reason: '[vault] Direct shell access to keys/ is blocked. Only `node .joserah/tools/secret.js --import ...` or `secret-scan.js` may touch keys/ (never keys/secrets.json directly).',
-          };
-        }
-      }
-      if (mentionsUnexcludedPrivateParent(seg, root)) {
-        return { decision: 'deny', reason: '[privacy] Recursive shell search on .joserah, .joserah/personal, or .joserah/conversations requires explicitly excluding private/.' };
-      }
-      if (trust === 'guest' && GUEST_CMD_RE.test(seg)) {
-        return { decision: 'deny', reason: '[guest] Machine-control command is blocked in a guest workspace.' };
-      }
-    }
+    const directDeny = checkDirectVaultAndPrivate(cmd);
+    if (directDeny) return directDeny;
+    const ctx = {
+      root: path.resolve(root),
+      trust,
+      hostPaths,
+      keysDir: path.resolve(keysDir),
+      personalPrivate: path.resolve(personalPrivate),
+      conversationsPrivate: path.resolve(conversationsPrivate),
+    };
+    const shellDeny = checkShellCommand(cmd, path.resolve(sessionCwd), ctx);
+    if (shellDeny) return shellDeny;
     return { decision: 'allow' };
   }
 

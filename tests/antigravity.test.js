@@ -714,3 +714,111 @@ test('Review Fix 4: PreToolUse tightens search false positives, ancestor leaks, 
   assert.strictEqual(pre('run_command', { CommandLine: 'rg foo .joserah/knowledge' }).decision, 'allow');
   assert.strictEqual(pre('run_command', { CommandLine: 'ls .joserah' }).decision, 'allow');
 });
+
+test('Review Fix 5: PreToolUse blocks terminal recursive search gaps (., ./, .., implicit cwd, explicit root, cd && ...)', (t) => {
+  const ws = makeWorkspace(t, { trust: 'owner' });
+  const projectsDir = path.join(ws, 'projects');
+  const hooksDir = path.join(ws, 'projects', 'Owner', 'joserah', 'hooks');
+  fs.mkdirSync(hooksDir, { recursive: true });
+  const stateDir = tmpdir(t);
+  const preAt = (cwd, commandLine, workspace = ws) => runAgyHook('PreToolUse', {
+    conversationId: 'conv-term-rec', cwd, workspacePaths: [workspace],
+    toolCall: { name: 'run_command', args: { CommandLine: commandLine } },
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+
+  // Workspace root (cwd: ws)
+  assert.strictEqual(preAt(ws, 'grep -r kelime .').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'grep -r kelime ./').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'grep -rn kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'grep -d recurse kelime .').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'rg kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'rg -e kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'find .').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'find').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'find -name "*.md"').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'tree').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'ls -R').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'ls -laR').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'fd kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, `grep -r kelime ${ws}`).decision, 'deny');
+  assert.strictEqual(preAt(ws, 'rg kelime ./*').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'rg kelime $PWD').decision, 'deny');
+  assert.strictEqual(preAt(ws, `fd --search-path ${ws} kelime`).decision, 'deny');
+  assert.strictEqual(preAt(ws, `fd --base-directory ${ws} kelime`).decision, 'deny');
+  assert.strictEqual(preAt(ws, 'echo "$(rg kelime)"').decision, 'deny');
+
+  // Partial or positive-only globs must still deny
+  assert.strictEqual(preAt(ws, "rg kelime --glob '!keys/**'").decision, 'deny');
+  assert.strictEqual(preAt(ws, "rg kelime --glob '!*private*'").decision, 'deny');
+  assert.strictEqual(preAt(ws, "rg kelime --glob 'keys/**' --glob '*private*'").decision, 'deny');
+  assert.strictEqual(preAt(ws, "rg kelime -g 'keys/**' -g '*private*'").decision, 'deny');
+
+  // Proper exclusions and scoped subfolders allow
+  assert.strictEqual(preAt(ws, "rg kelime --glob '!keys/**' --glob '!*private*'").decision, 'allow');
+  assert.strictEqual(preAt(ws, "rg --iglob '!*KEYS*' --iglob '!*PRIVATE*' kelime").decision, 'allow');
+  assert.strictEqual(preAt(ws, 'grep -rn --exclude-dir=keys --exclude-dir=private kelime .').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'grep -rn --exclude-dir={keys,private} kelime .').decision, 'allow');
+  assert.strictEqual(preAt(ws, "find . -not -path '*/keys*' -not -path '*/private*'").decision, 'allow');
+  assert.strictEqual(preAt(ws, "find . -path '*/keys*' -prune -o -path '*/private*' -prune -o -print").decision, 'allow');
+  assert.strictEqual(preAt(ws, 'fd kelime -E keys -E private').decision, 'allow');
+  assert.strictEqual(preAt(ws, "tree -I 'keys|private'").decision, 'allow');
+  assert.strictEqual(preAt(ws, 'rg kelime projects/Owner/joserah/hooks').decision, 'allow');
+
+  // Non-recursive, piped stdin, reverse ls -ltr, and scoped cd allow
+  assert.strictEqual(preAt(ws, 'echo hi | grep hi').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'cat a.txt | grep -rn foo').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'git status | rg modified').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'echo hi | rg -e hi').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'echo hi | rg hi .').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'echo hi | rg -e hi .').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'ls -ltr').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'ls -r').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'cd projects/Owner/joserah/hooks && rg kelime').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'cd "$SOME_DIR" && rg kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'cd projects && cd - && rg kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'cd projects && cd .. && rg kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, `cd ${path.dirname(ws)} && rg kelime`).decision, 'deny');
+
+  // Subfolder (cwd: ws/projects)
+  assert.strictEqual(preAt(projectsDir, 'rg kelime ..').decision, 'deny');
+  assert.strictEqual(preAt(projectsDir, `cd ${ws} && grep -r kelime .`).decision, 'deny');
+  assert.strictEqual(preAt(projectsDir, `cd ${ws} && rg kelime`).decision, 'deny');
+  assert.strictEqual(preAt(projectsDir, 'rg kelime').decision, 'allow');
+
+  // Guest workspace walking outside via cd / ..
+  const hostDir = tmpdir(t);
+  const guestWs = makeWorkspace(t, { trust: 'guest', kind: 'hosted', hosting: { hostPath: hostDir } });
+  fs.mkdirSync(path.join(guestWs, 'notes'), { recursive: true });
+  assert.strictEqual(preAt(guestWs, 'cd .. && rg kelime', guestWs).decision, 'deny');
+  assert.strictEqual(preAt(guestWs, 'rg kelime ..', guestWs).decision, 'deny');
+  assert.strictEqual(preAt(guestWs, 'rg kelime notes', guestWs).decision, 'allow');
+
+  // Unquoted subshells (...) and brace groups { ... }
+  assert.strictEqual(preAt(ws, '(rg kelime)').decision, 'deny');
+  assert.strictEqual(preAt(projectsDir, `(cd ${ws} && grep -r kelime .)`).decision, 'deny');
+  assert.strictEqual(preAt(ws, '(cd projects/Owner/joserah/hooks && pwd) && rg kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, '(cd projects/Owner/joserah/hooks && ls); rg kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, '(cd projects/Owner/joserah/hooks && rg kelime)').decision, 'allow');
+  assert.strictEqual(preAt(ws, '(cd projects/Owner/joserah/hooks && echo "$(rg kelime)")').decision, 'allow');
+  assert.strictEqual(preAt(ws, '{ rg kelime; }').decision, 'deny');
+  assert.strictEqual(preAt(ws, '{ cd projects/Owner/joserah/hooks && rg kelime; }').decision, 'allow');
+  assert.strictEqual(preAt(ws, '{ cd projects/Owner/joserah/hooks && ls; } && rg kelime').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'find projects/Owner/joserah/hooks \\( -name "*.js" -o -name "*.md" \\)').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'echo hi | (rg kelime .)').decision, 'deny');
+  assert.strictEqual(preAt(ws, '(echo hi) | rg kelime').decision, 'allow');
+  assert.strictEqual(preAt(ws, '(((((ls)))))').decision, 'deny');
+
+  // Shell -c inline command wrappers (sh/bash/zsh/dash/ksh)
+  assert.strictEqual(preAt(ws, 'bash -c "rg kelime"').decision, 'deny');
+  assert.strictEqual(preAt(ws, "sh -lc 'grep -r kelime .'").decision, 'deny');
+  assert.strictEqual(preAt(ws, 'zsh -c "rg kelime"').decision, 'deny');
+  assert.strictEqual(preAt(ws, "dash -ic 'grep -r kelime .'").decision, 'deny');
+  assert.strictEqual(preAt(ws, 'ksh -c "rg kelime"').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'bash --command="rg kelime"').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'bash --command "rg kelime"').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'bash -o pipefail -c "rg kelime"').decision, 'deny');
+  assert.strictEqual(preAt(ws, 'bash -c "rg kelime projects/Owner/joserah/hooks"').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'bash -c "cd projects/Owner/joserah/hooks && rg kelime"').decision, 'allow');
+  assert.strictEqual(preAt(ws, `bash -c 'node .joserah/tools/secret.js foo'`).decision, 'deny');
+  assert.strictEqual(preAt(ws, "bash -c 'cat .joserah/personal/pri''vate/note.md'").decision, 'deny');
+});
