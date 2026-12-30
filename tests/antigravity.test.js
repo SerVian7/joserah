@@ -766,7 +766,8 @@ test('Review Fix 5: PreToolUse blocks terminal recursive search gaps (., ./, ..,
 
   // Non-recursive, piped stdin, reverse ls -ltr, and scoped cd allow
   assert.strictEqual(preAt(ws, 'echo hi | grep hi').decision, 'allow');
-  assert.strictEqual(preAt(ws, 'cat a.txt | grep -rn foo').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'cat a.txt | grep -n foo').decision, 'allow');
+  assert.strictEqual(preAt(ws, 'cat a.txt | grep -rn foo').decision, 'deny'); // grep -r walks cwd, piped stdin or not
   assert.strictEqual(preAt(ws, 'git status | rg modified').decision, 'allow');
   assert.strictEqual(preAt(ws, 'echo hi | rg -e hi').decision, 'allow');
   assert.strictEqual(preAt(ws, 'echo hi | rg hi .').decision, 'deny');
@@ -821,4 +822,132 @@ test('Review Fix 5: PreToolUse blocks terminal recursive search gaps (., ./, ..,
   assert.strictEqual(preAt(ws, 'bash -c "cd projects/Owner/joserah/hooks && rg kelime"').decision, 'allow');
   assert.strictEqual(preAt(ws, `bash -c 'node .joserah/tools/secret.js foo'`).decision, 'deny');
   assert.strictEqual(preAt(ws, "bash -c 'cat .joserah/personal/pri''vate/note.md'").decision, 'deny');
+});
+
+test('Review Fix 6: PreToolUse resolves one effective directory, wrappers and wildcards for reads and searches alike', (t) => {
+  const ws = makeWorkspace(t, { trust: 'owner' });
+  const src = path.join(ws, 'projects', 'app', 'src');
+  fs.mkdirSync(src, { recursive: true });
+  const stateDir = tmpdir(t);
+  const ask = (commandLine, cwd = ws, extra = {}) => runAgyHook('PreToolUse', {
+    conversationId: 'conv-resolve', cwd, workspacePaths: [ws],
+    toolCall: { name: 'run_command', args: { CommandLine: commandLine, ...extra } },
+  }, { env: { JOSERAH_STATE_DIR: stateDir } });
+  const denied = [
+    // A directory change counts for reading too
+    'cd keys && cat secrets.json',
+    'cd keys; ls',
+    'pushd keys && cat secrets.json',
+    'if cd keys; then cat secrets.json; fi',
+    'cd k*s && cat secrets.json',
+    'cd .joserah/personal && cat private/x.md',
+    'cd "$ROOT/.joserah/personal" && cat private/x.md',
+    'cd .joserah && python3 -c "open(\'personal/private/x.md\')"',
+    'cd projects && cat ../keys/x',
+    'cd projects/missing; rg word',
+    'env -C .joserah/personal cat private/x.md',
+    'tar -C .joserah/personal -cf - private/x.md',
+    // Wrappers and shell keywords in front of the command
+    'env rg word',
+    'env -u HOME FOO=1 rg word',
+    'timeout -s KILL 10 rg word',
+    'nice -n 5 grep -r word .',
+    'time grep -r word .',
+    'command rg word',
+    'stdbuf -oL rg word',
+    'busybox grep -r word .',
+    'sudo timeout 10 nice rg word',
+    'eval "rg word"',
+    '! rg word',
+    'if true; then rg word; fi',
+    'if true; then (rg word); fi',
+    'f() { rg word; }; f',
+    // Wildcards, braces and home shorthand that reach a protected directory
+    'cat */secrets.json',
+    'cat k*ys/x',
+    'cat {docs,keys}/x',
+    'cat .joserah/personal/priv*/x',
+    'cat .joserah/*/private/x',
+    'ls *',
+    'cat <keys/x',
+    'cat "$ROOT/keys/x"',
+    'cat $PWD/keys/x',
+    // Copying a tree reads it
+    'tar czf /tmp/x.tgz .',
+    'tar -cf /tmp/x.tar --exclude=keys .',
+    'cp -r . /tmp/x',
+    'rsync -a . /tmp/x',
+    'zip -r /tmp/x.zip .',
+    'mv .joserah /tmp/x',
+    // Depth limits that still enter, and names passed on
+    'find . -maxdepth 2',
+    'tree -L 2',
+    'find . -maxdepth 1 -exec ls {} +',
+    'find . -maxdepth 1 | xargs ls',
+    'rg --files',
+    // Tracked files include the private folders
+    'git grep word',
+    'git -C . grep --no-index word',
+    'git ls-files | xargs grep word',
+    // Nested text is still read as commands where it is one
+    'while read f; do echo "$f"; done < <(find .)',
+    'bash <<EOF\nrg word\nEOF',
+    'cat <<EOF\n$(rg word)\nEOF',
+    'cat > /tmp/a.txt <<EOF\ntext\nEOF\nrg word',
+    "# don't skip the next line\nrg word",
+    'echo "$(cat "a b" | wc -l)" && rg word',
+    // grep -r ignores a piped stdin and walks the current directory
+    'echo hi | grep -rn word',
+  ];
+  const allowed = [
+    'cd projects/app && cat src/x.js',
+    'cd projects/app/src && timeout 10 rg word',
+    'cd "$SOME_DIR" && cat notes.md',
+    'timeout 10 rg word projects',
+    'if true; then rg word projects; fi',
+    'command -v rg',
+    'cat projects/*.md',
+    'rg word *.md',
+    'jq keys package.json',
+    'cat "$BASE/$name/README.md"',
+    // A pattern or an exclusion is not a path
+    'rg "keys/" projects/app/src',
+    'grep -rn "keys/x" projects',
+    'find projects -path "keys/*"',
+    // Nothing below the root is opened
+    'rg --files projects',
+    'rg --version',
+    'fd --version',
+    'find . -maxdepth 1',
+    'tree -L 1',
+    'du -sh .',
+    'du -sh *',
+    // Copies that leave the protected directories out
+    'cp -r projects/app .',
+    'rsync -a projects/ /tmp/x',
+    'tar czf /tmp/x.tgz -C projects/app .',
+    'tar xzf /tmp/x.tgz -C .',
+    'tar czf /tmp/x.tgz --exclude=./keys --exclude=private .',
+    "rsync -a --exclude='keys/' --exclude='private/' ./ /tmp/x",
+    'git grep word projects',
+    "git grep word -- ':!*private*'",
+    'git ls-files',
+    'git ls-files projects | xargs grep word',
+    'rg -l word projects | xargs grep -rn other',
+    // Text that is only written down
+    'cat > /tmp/a.txt <<EOF\nrg word\nfind .\nEOF',
+    "git commit -m \"$(cat <<'EOF'\nDon't find . here\nEOF\n)\"",
+    'cat keys/AGENTS.md',
+  ];
+  const wrong = [
+    ...denied.filter((c) => ask(c).decision !== 'deny').map((c) => `passes: ${c}`),
+    ...allowed.filter((c) => ask(c).decision !== 'allow').map((c) => `stopped: ${c}`),
+  ];
+  assert.deepStrictEqual(wrong, []);
+
+  // Started below or inside: the same directory rules hold
+  assert.strictEqual(ask('cat private/x.md', path.join(ws, '.joserah', 'personal')).decision, 'deny');
+  assert.strictEqual(ask('cat secrets.json', path.join(ws, 'keys')).decision, 'deny');
+  assert.strictEqual(ask('cat secrets.json', ws, { Cwd: path.join(ws, 'keys') }).decision, 'deny');
+  assert.strictEqual(ask('rg word', ws, { Cwd: src }).decision, 'allow');
 });

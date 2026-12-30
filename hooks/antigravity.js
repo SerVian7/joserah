@@ -6,6 +6,19 @@
  * session's workspace directory in stdin (`cwd` / `workspacePaths[0]`).
  * Translates SessionStart, PreInvocation, PreToolUse, and PostToolUse into
  * existing Joserah helpers and scripts with zero changes to Claude Code hooks.
+ *
+ * What the command guard can and cannot see. It reads a command's text and never runs it: every
+ * stage is reduced to the command that really runs (wrappers and shell keywords off), the directory
+ * it runs in, and the paths it names, and one test (reachOf) sets those against the protected
+ * directories for reads, searches and copies alike. It stops slips, not someone set on getting
+ * round it. Out of its reach, because the text does not say it:
+ * - a path a program works out itself: a script file, or code that joins, walks or decodes names;
+ * - a name held in a variable (`d=keys; cat $d/x`) or handed on by a pipe or a loop
+ *   (`ls | xargs cat`, `for d in *`); a variable at the front of a path is taken as the root;
+ * - a link that leads into a protected directory, and a `cd` made inside { … } for what follows it;
+ * - a directory given to a program not listed here (a container mount, an archiver), and the
+ *   recursive forms of PowerShell and cmd; a file named under a protected directory is seen
+ *   whatever the program.
  */
 'use strict';
 const crypto = require('crypto');
@@ -372,14 +385,15 @@ function handlePreInvocation(root, sessionCwd, input) {
 
 const PRIVATE_PATH_RE = /\.joserah[\\/](personal|conversations)[\\/]private(?:[\\/]|$|[\s"'`;&|)])/i;
 const KEYS_AGENTS_MD_RE = /keys[\\/]+AGENTS\.md\b/gi;
-const REL_KEYS_FILE_RE = /(?:^|[\s"'=])(?:\.[\\/])?keys[\\/]+[A-Za-z0-9._*?[\]-]/i;
-const REL_KEYS_DIR_RE = /(?:^|[\s"'=])(?:\.[\\/])?keys(?:[\\/]|(?=\s|$|["']))/i;
-const REL_KEYS_SECRETS_RE = /(?:^|[\s"'=])(?:\.[\\/])?keys[\\/]+secrets\.json\b/i;
-const FS_KEYS_VERB_RE = /^\s*(?:sudo\s+)?(?:ls|dir|find|tree|rm|cp|mv|tar|zip|rsync|chmod|chown|grep|egrep|fgrep|zgrep|rg|ripgrep|ag|ack|fd|fdfind|locate|stat|file|du|cat|head|tail|less|more|bat|strings|xxd|hexdump|od|base64|sed|awk|jq|yq)\b/i;
+// Verbs that open or change the directory they are given by its bare name
+const DIR_VERBS = new Set([
+  'ls', 'dir', 'find', 'tree', 'rm', 'cp', 'mv', 'scp', 'tar', 'zip', 'rsync', 'chmod', 'chown',
+  'grep', 'egrep', 'fgrep', 'zgrep', 'rg', 'ripgrep', 'ag', 'ack', 'fd', 'fdfind', 'locate', 'stat', 'file', 'du',
+  'cat', 'head', 'tail', 'less', 'more', 'bat', 'strings', 'xxd', 'hexdump', 'od', 'base64',
+]);
+const CD_VERBS = new Set(['cd', 'chdir', 'pushd', 'popd', 'set-location', 'push-location', 'pop-location']);
 const ALLOWED_KEYS_SEG_RE = /^\s*node\s+["']?[^\s"']*secret\.js["']?\s+--import\s+|^\s*node\s+["']?[^\s"']*secret-scan\.js["']?(?:\s|$)/;
-const GUEST_CMD_RE = /^\s*(?:sudo\s+)?(?:shutdown|reboot|halt|poweroff|taskkill|kill|pkill|killall|systemctl|service|sc|docker|podman|docker-compose|apt|apt-get|choco|winget|powershell|pwsh|cmd|wmic)(?:\.exe)?(?:\s|$)|^\s*(?:sudo\s+)?(?:npm\s+install\s+-g|pip3?\s+install)(?:\s|$)/i;
-const ALWAYS_RECURSIVE_VERBS = new Set(['rg', 'ripgrep', 'ag', 'ack', 'fd', 'fdfind', 'find', 'tree', 'du']);
-const GREP_FAMILY_VERBS = new Set(['grep', 'egrep', 'fgrep', 'zgrep']);
+const GUEST_CMD_RE = /^(?:shutdown|reboot|halt|poweroff|taskkill|kill|pkill|killall|systemctl|service|sc|docker|podman|docker-compose|apt|apt-get|choco|winget|powershell|pwsh|cmd|wmic)(?:\s|$)|^(?:npm\s+install\s+-g|pip3?\s+install)(?:\s|$)/i;
 const RG_FAMILY_VERBS = new Set(['rg', 'ripgrep', 'ag', 'ack']);
 const SHELL_WRAPPER_VERBS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 const SHELL_WRAPPER_VALUE_FLAGS = new Set(['-o', '+o', '-O', '+O', '--rcfile', '--init-file']);
@@ -421,75 +435,230 @@ function escapeReg(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function workspaceKeysRegexes(root) {
-  const normRoot = path.resolve(root || '').replace(/[\\/]+$/, '');
-  if (!normRoot) return { file: null, dir: null, secrets: null, privateParent: null };
-  const rootAlt = escapeReg(normRoot).replace(/(?:\\\\|\/)/g, '[\\\\/]');
-  return {
-    file: new RegExp(`(?:^|[\\s"'=])${rootAlt}[\\\\/]keys[\\\\/]+[A-Za-z0-9._*?\\[\\]-]`, 'i'),
-    dir: new RegExp(`(?:^|[\\s"'=])${rootAlt}[\\\\/]keys(?:[\\\\/]|(?=\\s|$|["']))`, 'i'),
-    secrets: new RegExp(`(?:^|[\\s"'=])${rootAlt}[\\\\/]keys[\\\\/]+secrets\\.json\\b`, 'i'),
-    privateParent: new RegExp(`(?:^|[\\s"'=])${rootAlt}[\\\\/]\\.joserah(?:[\\\\/](?:personal|conversations))?(?:[\\\\/]?)(?=\\s|$|["'])`, 'i'),
-  };
-}
+const VAULT_DENY = { decision: 'deny', reason: '[vault] Direct shell access to keys/ is blocked. Only `node .joserah/tools/secret.js --import ...` or `secret-scan.js` may touch keys/ (never keys/secrets.json directly).' };
+const PRIVACY_DENY = { decision: 'deny', reason: '[privacy] Shell access to private workspace directories is blocked.' };
+const SHELL_RECURSIVE_DENY_REASON = '[privacy] Recursive shell search/walk/copy covering workspace root or .joserah must scope to a subfolder or explicitly exclude protected directories (e.g. --glob \'!keys/**\' --glob \'!*private*\', --exclude-dir={keys,private}, --exclude=keys --exclude=private, or -not -path \'*/keys/*\' -not -path \'*/private/*\').';
 
-function mentionsWorkspaceKeys(strippedSeg, root) {
-  if (REL_KEYS_FILE_RE.test(strippedSeg)) return true;
-  const { file, dir } = workspaceKeysRegexes(root);
-  if (file && file.test(strippedSeg)) return true;
-  if (FS_KEYS_VERB_RE.test(strippedSeg)) {
-    if (REL_KEYS_DIR_RE.test(strippedSeg)) return true;
-    if (dir && dir.test(strippedSeg)) return true;
+// How each search, walk or copy verb reads its words. short/long: flags that take a value;
+// pattern: the first plain word is a pattern unless one of these flags gives it; recursive: the
+// flags that make it descend (none listed: it always does); exclude: flags that leave a directory
+// out; depth: flags that limit how deep it goes; info: flags that only print; copies: it reads
+// what it copies, and output says which word is its destination.
+const GREP_SPEC = {
+  short: new Set('efmABCdD'),
+  long: new Set([
+    '--regexp', '--file', '--exclude', '--exclude-dir', '--exclude-from', '--include',
+    '--label', '--directories', '--binary-files', '--color', '--colour',
+    '--context', '--after-context', '--before-context', '--max-count', '--group-separator',
+  ]),
+  pattern: ['-e', '--regexp', '-f', '--file'],
+  recursive: ['-r', '-R', '--recursive', '--dereference-recursive'],
+  exclude: ['--exclude-dir'],
+  info: ['-V'],
+};
+const RG_SPEC = {
+  short: new Set('efgtTmABCjEMrd'),
+  long: new Set([
+    '--regexp', '--file', '--glob', '--iglob', '--type', '--type-not', '--type-add',
+    '--max-count', '--context', '--after-context', '--before-context',
+    '--max-depth', '--maxdepth', '--max-filesize', '--threads', '--color', '--colors',
+    '--encoding', '--replace', '--pre', '--pre-glob', '--ignore-file',
+    '--exclude', '--exclude-dir', '--exclude-from', '--include', '--ignore-dir',
+    '--label', '--directories', '--binary-files', '--dfa-size-limit', '--regex-size-limit',
+    '--path-separator', '--sort', '--sortr',
+  ]),
+  pattern: ['-e', '--regexp', '-f', '--file', '--files', '--type-list'],
+  exclude: ['--ignore-dir', '--exclude-dir', '--exclude'],
+  depth: ['-d', '--max-depth', '--maxdepth'],
+  info: ['-V', '-h', '--type-list'],
+};
+const FD_SPEC = {
+  short: new Set('eEtdSojc'),
+  long: new Set([
+    '--extension', '--exclude', '--type', '--max-depth', '--maxdepth', '--min-depth',
+    '--size', '--changed-within', '--changed-before', '--owner', '--threads', '--color',
+    '--base-directory', '--search-path', '--ignore-file', '--format', '--path-separator',
+    '--strip-cwd-prefix', '--and',
+  ]),
+  pattern: [],
+  exclude: ['-E', '--exclude'],
+  depth: ['-d', '--max-depth', '--maxdepth'],
+  info: ['-V', '-h'],
+  stopAt: new Set(['-x', '--exec', '-X', '--exec-batch']),
+};
+const VERB_SPECS = {
+  grep: GREP_SPEC, egrep: GREP_SPEC, fgrep: GREP_SPEC, zgrep: GREP_SPEC,
+  'git grep': { ...GREP_SPEC, recursive: undefined, exclude: [], info: [] },
+  'git ls-files': { short: new Set('xX'), long: new Set(['--exclude', '--exclude-from', '--with-tree']) },
+  rg: RG_SPEC, ripgrep: RG_SPEC, ag: RG_SPEC, ack: RG_SPEC,
+  fd: FD_SPEC, fdfind: FD_SPEC,
+  tree: {
+    short: new Set('LPIoHT'),
+    long: new Set(['--charset', '--filelimit', '--timefmt', '--sort']),
+    exclude: ['-I'],
+    depth: ['-L'],
+  },
+  du: {
+    short: new Set('dBXt'),
+    long: new Set(['--max-depth', '--block-size', '--exclude', '--exclude-from', '--time', '--time-style', '--threshold']),
+    exclude: ['--exclude'],
+    depth: ['-d', '--max-depth'],
+  },
+  ls: {
+    short: new Set('IwT'),
+    long: new Set([
+      '--ignore', '--hide', '--width', '--tabsize', '--time', '--time-style', '--color',
+      '--format', '--sort', '--quoting-style', '--indicator-style', '--block-size',
+    ]),
+    recursive: ['-R', '--recursive'],
+    exclude: ['-I', '--ignore', '--hide'],
+  },
+  cp: {
+    short: new Set('tS'),
+    long: new Set(['--target-directory', '--suffix']),
+    recursive: ['-r', '-R', '-a', '--recursive', '--archive'],
+    copies: true,
+    output: 'last',
+  },
+  mv: { short: new Set('tS'), long: new Set(['--target-directory', '--suffix']), copies: true, output: 'last' },
+  scp: { short: new Set('cFiJlPoSDX'), long: new Set(), recursive: ['-r'], copies: true, output: 'last' },
+  rsync: {
+    short: new Set('eBfTM'),
+    long: new Set([
+      '--exclude', '--include', '--exclude-from', '--include-from', '--files-from', '--filter', '--rsh', '--rsync-path',
+      '--log-file', '--out-format', '--bwlimit', '--backup-dir', '--suffix', '--chmod', '--chown', '--port',
+      '--password-file', '--link-dest', '--compare-dest', '--copy-dest', '--partial-dir', '--temp-dir', '--timeout',
+      '--max-size', '--min-size',
+    ]),
+    recursive: ['-a', '-r', '--archive', '--recursive'],
+    exclude: ['--exclude'],
+    copies: true,
+    output: 'last',
+  },
+  tar: {
+    short: new Set('fCTXbgHIKLNV'),
+    long: new Set(['--file', '--directory', '--exclude', '--exclude-from', '--files-from', '--format', '--transform', '--use-compress-program']),
+    recursive: ['-c', '-r', '-u', '--create', '--append', '--update'],
+    exclude: ['--exclude'],
+    copies: true,
+  },
+  zip: { short: new Set('bntP'), long: new Set(), recursive: ['-r', '-R', '--recurse-paths'], exclude: ['-x'], copies: true, output: 'first' },
+};
+// Flags of a search verb whose value is text or a name filter, never a file to open
+const TEXT_VALUE_FLAGS = new Set(['-e', '--regexp', '--replace', '--exclude', '--include', '--label']);
+
+// What may stand in front of the command that really runs: its options that take a value, those
+// that change directory, and how many plain words come before the command.
+const COMMAND_WRAPPERS = {
+  sudo: { values: ['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U', '--chdir', '--user', '--group'], dir: ['-D', '--chdir'] },
+  doas: { values: ['-u', '-C'] },
+  env: { values: ['-u', '--unset', '-C', '--chdir'], dir: ['-C', '--chdir'] },
+  timeout: { values: ['-s', '-k', '--signal', '--kill-after'], operands: 1 },
+  nice: { values: ['-n', '--adjustment'] },
+  ionice: { values: ['-c', '-n', '--class', '--classdata'] },
+  stdbuf: { values: ['-i', '-o', '-e', '--input', '--output', '--error'] },
+  time: { values: ['-f', '-o', '--format', '--output'] },
+  watch: { values: ['-n', '--interval'] },
+  xargs: { values: ['-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s', '--arg-file', '--delimiter', '--max-lines', '--max-args', '--max-procs', '--max-chars'] },
+  taskset: { operands: 1 },
+  flock: { values: ['-w', '--timeout', '-E'], operands: 1 },
+  exec: { values: ['-a'] },
+  command: {}, builtin: {}, nohup: {}, setsid: {}, busybox: {}, toybox: {},
+};
+const GIT_VALUE_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
+// Shell words that only introduce a command: `if cmd`, `then cmd`, `! cmd`, `name() {`, `pattern) cmd`.
+const SHELL_KEYWORD_RE = /^\s*(?:(?:if|then|elif|else|do|while|until|coproc|!)(?=[\s(])|time(?=\s+[({])|\{(?=\s)|function\s+[\w:-]+(?:\s*\(\))?|[\w:-]+\s*\(\)|case\s+\S+\s+in(?=\s)|[^\s()'"`]+\)(?=\s))\s*/;
+const REDIR_OP_RE = /&?[<>]+[&|]?/y;
+const HEREDOC_RE = /<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([^\s<>|&;()'"`]+))/y;
+
+/**
+ * Lifts out of a command text what the splitters below must not trip over: command and process
+ * substitutions become `$_S<n>_`, here-document bodies `<<_D<n>_` (both kept in `nested`), and
+ * comments go. mode: '' the whole text, ')' inside $( … ) up to its end, 'doc' a here-document body.
+ */
+function liftNested(text, nested, start = 0, mode = '') {
+  const out = [];
+  const inner = { subs: [], docs: [] };
+  let pending = [];
+  let inDouble = mode === 'doc';
+  let parens = 0;
+  let i = start;
+  const keepSub = (body, mark = '') => out.push(`${mark}$_S${nested.subs.push(body.trim()) - 1}_`);
+  while (i < text.length) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (ch === '\\' && next !== undefined) {
+      if (next !== '\n') out.push(ch + next);
+      i += 2;
+      continue;
+    }
+    if (ch === '`') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '`') j += text[j] === '\\' ? 2 : 1;
+      keepSub(text.slice(i + 1, j).replace(/\\([`\\$])/g, '$1'));
+      i = j + 1;
+      continue;
+    }
+    const isProcess = !inDouble && (ch === '<' || ch === '>') && next === '(';
+    if (isProcess || (ch === '$' && next === '(' && text[i + 2] !== '(')) {
+      const { end } = liftNested(text, inner, i + 2, ')');
+      keepSub(text.slice(i + 2, end), isProcess ? ' /dev/fd/' : '');
+      i = end + 1;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '"' && mode !== 'doc') inDouble = false;
+      out.push(ch);
+      i += 1;
+      continue;
+    }
+    if (ch === "'") {
+      const close = text.indexOf("'", i + 1);
+      const end = close === -1 ? text.length : close + 1;
+      out.push(text.slice(i, end));
+      i = end;
+      continue;
+    }
+    if (ch === '$' && (next === "'" || next === '"')) { i += 1; continue; }
+    if (ch === '#' && /(?:^|[\s;&|(])$/.test(out.length ? out[out.length - 1] : '')) {
+      while (i < text.length && text[i] !== '\n') i += 1;
+      continue;
+    }
+    if (text.startsWith('<<<', i)) { out.push('<<<'); i += 3; continue; }
+    HEREDOC_RE.lastIndex = i;
+    const m = ch === '<' ? HEREDOC_RE.exec(text) : null;
+    if (m) {
+      pending.push({ at: out.length, tabs: m[1] === '-', word: m[2] || m[3] || m[4], literal: !m[4] || m[0].includes('\\') });
+      out.push(m[0]);
+      i += m[0].length;
+      continue;
+    }
+    if (ch === '\n' && pending.length) {
+      out.push(ch);
+      i += 1;
+      for (const doc of pending) {
+        const lines = text.slice(i).split('\n');
+        const last = lines.findIndex((l) => (doc.tabs ? l.replace(/^\t+/, '') : l).replace(/\r$/, '') === doc.word);
+        if (last === -1) break; // no end line: the text stays where it is and is read as commands
+        out[doc.at] = `<<_D${nested.docs.push({ body: lines.slice(0, last).join('\n'), literal: doc.literal }) - 1}_`;
+        i += lines.slice(0, last + 1).join('\n').length + 1;
+      }
+      pending = [];
+      continue;
+    }
+    if (ch === '"') inDouble = true;
+    else if (ch === '(') parens += 1;
+    else if (ch === ')') {
+      if (mode === ')' && parens === 0) break;
+      parens -= 1;
+    }
+    out.push(ch);
+    i += 1;
   }
-  return false;
+  return { text: out.join(''), end: i };
 }
 
-function mentionsWorkspaceSecrets(seg, root) {
-  if (REL_KEYS_SECRETS_RE.test(seg)) return true;
-  const { secrets } = workspaceKeysRegexes(root);
-  return Boolean(secrets && secrets.test(seg));
-}
-
-const SHELL_RECURSIVE_DENY_REASON = '[privacy] Recursive shell search/walk covering workspace root or .joserah must scope to a subfolder or explicitly exclude protected directories (e.g. --glob \'!keys/**\' --glob \'!*private*\', --exclude-dir={keys,private}, or -not -path \'*/keys/*\' -not -path \'*/private/*\').';
-
-const GREP_SHORT_VALUE_FLAGS = new Set(['e', 'f', 'm', 'A', 'B', 'C', 'd', 'D']);
-const GREP_LONG_VALUE_FLAGS = new Set([
-  '--regexp', '--file', '--exclude', '--exclude-dir', '--exclude-from', '--include',
-  '--label', '--directories', '--binary-files', '--color', '--colour',
-  '--context', '--after-context', '--before-context', '--max-count', '--group-separator',
-]);
-const RG_SHORT_VALUE_FLAGS = new Set(['e', 'f', 'g', 't', 'T', 'm', 'A', 'B', 'C', 'j', 'E', 'M', 'r']);
-const RG_LONG_VALUE_FLAGS = new Set([
-  '--regexp', '--file', '--glob', '--iglob', '--type', '--type-not', '--type-add',
-  '--max-count', '--context', '--after-context', '--before-context',
-  '--max-depth', '--maxdepth', '--max-filesize', '--threads', '--color', '--colors',
-  '--encoding', '--replace', '--pre', '--pre-glob', '--ignore-file',
-  '--exclude', '--exclude-dir', '--exclude-from', '--include', '--ignore-dir',
-  '--label', '--directories', '--binary-files', '--dfa-size-limit', '--regex-size-limit',
-  '--path-separator', '--sort', '--sortr',
-]);
-const FD_SHORT_VALUE_FLAGS = new Set(['e', 'E', 't', 'd', 'S', 'o', 'j', 'c']);
-const FD_LONG_VALUE_FLAGS = new Set([
-  '--extension', '--exclude', '--type', '--max-depth', '--maxdepth', '--min-depth',
-  '--size', '--changed-within', '--changed-before', '--owner', '--threads', '--color',
-  '--base-directory', '--search-path', '--ignore-file', '--format', '--path-separator',
-  '--strip-cwd-prefix', '--and',
-]);
-const TREE_SHORT_VALUE_FLAGS = new Set(['L', 'P', 'I', 'o', 'H', 'T']);
-const TREE_LONG_VALUE_FLAGS = new Set(['--charset', '--filelimit', '--timefmt', '--sort']);
-const DU_SHORT_VALUE_FLAGS = new Set(['d', 'B', 'X', 't']);
-const DU_LONG_VALUE_FLAGS = new Set([
-  '--max-depth', '--block-size', '--exclude', '--exclude-from', '--time', '--time-style', '--threshold',
-]);
-const LS_SHORT_VALUE_FLAGS = new Set(['I', 'w', 'T']);
-const LS_LONG_VALUE_FLAGS = new Set([
-  '--ignore', '--hide', '--width', '--tabsize', '--time', '--time-style', '--color',
-  '--format', '--sort', '--quoting-style', '--indicator-style', '--block-size',
-]);
-const SUDO_VALUE_FLAGS = new Set(['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U']);
-const STANDALONE_REDIR_RE = /^(?:\d*(?:>>?|<<?|<&|>&|<>|<<<)|&>>?)$/;
-const ATTACHED_REDIR_RE = /^(?:\d*(?:>>?|<<?|<&|>&|<>|<<<)|&>>?).+$/;
-
+/** Clauses with the operator that ends each: { text, op }. */
 function splitTopLevelClauses(cmd) {
   const clauses = [];
   let cur = '';
@@ -535,13 +704,13 @@ function splitTopLevelClauses(cmd) {
     }
     if (parenDepth === 0 && braceDepth === 0) {
       if ((ch === '&' && cmd[i + 1] === '&') || (ch === '|' && cmd[i + 1] === '|')) {
-        if (cur.trim()) clauses.push(cur);
+        if (cur.trim()) clauses.push({ text: cur, op: ch + ch });
         cur = '';
         i += 2;
         continue;
       }
       if (ch === ';' || ch === '\n') {
-        if (cur.trim()) clauses.push(cur);
+        if (cur.trim()) clauses.push({ text: cur, op: ch });
         cur = '';
         i += 1;
         continue;
@@ -554,7 +723,7 @@ function splitTopLevelClauses(cmd) {
           i += 1;
           continue;
         }
-        if (cur.trim()) clauses.push(cur);
+        if (cur.trim()) clauses.push({ text: cur, op: ch });
         cur = '';
         i += 1;
         continue;
@@ -563,7 +732,7 @@ function splitTopLevelClauses(cmd) {
     cur += ch;
     i += 1;
   }
-  if (cur.trim()) clauses.push(cur);
+  if (cur.trim()) clauses.push({ text: cur, op: '' });
   return clauses;
 }
 
@@ -681,10 +850,11 @@ function unwrapShellGroup(seg) {
   return { kind: opener === '(' ? 'subshell' : 'brace', inner, rest };
 }
 
-function extractShellWrapperCommand(stageSeg) {
-  const tokens = stripCommandPrefix(tokenizeShell(stageSeg));
+/** The command text a stage runs through `eval`, `sh -c` or one quoted string (watch "cmd"), or null. */
+function extractShellWrapperCommand(tokens) {
   if (!tokens.length) return null;
-  const verb = path.basename(tokens[0].value).toLowerCase();
+  const verb = verbOf(tokens);
+  if (verb === 'eval' || (tokens[0].quoted && /\s/.test(tokens[0].value))) return tokens.slice(verb === 'eval' ? 1 : 0).map((t) => t.value).join(' ');
   if (!SHELL_WRAPPER_VERBS.has(verb)) return null;
   let hasCommandFlag = false;
   for (let i = 1; i < tokens.length; i += 1) {
@@ -729,198 +899,138 @@ function checkDirectVaultAndPrivate(cmd) {
     };
   }
   if (PRIVATE_PATH_RE.test(cmd)) {
-    return { decision: 'deny', reason: '[privacy] Shell access to private workspace directories is blocked.' };
+    return PRIVACY_DENY;
   }
   return null;
 }
 
-function extractCommandSubstitutions(text) {
-  const subs = [];
-  let inSingle = false;
-  let inDouble = false;
-  let i = 0;
-  while (i < text.length) {
-    const ch = text[i];
-    if (inSingle) {
-      if (ch === "'") inSingle = false;
-      i += 1;
-      continue;
-    }
-    if (ch === '\\' && i + 1 < text.length) {
-      i += 2;
-      continue;
-    }
-    if (ch === "'" && !inDouble) { inSingle = true; i += 1; continue; }
-    if (ch === '"') { inDouble = !inDouble; i += 1; continue; }
-    if (ch === '$' && text[i + 1] === '(' && text[i + 2] !== '(') {
-      let depth = 1;
-      let j = i + 2;
-      let subSingle = false;
-      let subDouble = false;
-      while (j < text.length && depth > 0) {
-        const sc = text[j];
-        if (subSingle) {
-          if (sc === "'") subSingle = false;
-          j += 1;
-          continue;
-        }
-        if (sc === '\\' && j + 1 < text.length) {
-          j += 2;
-          continue;
-        }
-        if (sc === "'" && !subDouble) { subSingle = true; j += 1; continue; }
-        if (sc === '"') { subDouble = !subDouble; j += 1; continue; }
-        if (!subDouble) {
-          if (sc === '(') depth += 1;
-          else if (sc === ')') depth -= 1;
-        }
-        j += 1;
-      }
-      const inner = text.slice(i + 2, depth === 0 ? j - 1 : j).trim();
-      if (inner) subs.push(inner);
-      i = j;
-      continue;
-    }
-    if (ch === '`') {
-      let j = i + 1;
-      let inner = '';
-      while (j < text.length) {
-        if (text[j] === '\\' && j + 1 < text.length && (text[j + 1] === '`' || text[j + 1] === '\\' || text[j + 1] === '$')) {
-          inner += text[j + 1];
-          j += 2;
-          continue;
-        }
-        if (text[j] === '`') break;
-        inner += text[j];
-        j += 1;
-      }
-      if (inner.trim()) subs.push(inner.trim());
-      i = j + 1;
-      continue;
-    }
-    i += 1;
-  }
-  return subs;
-}
-
+/**
+ * Words of one stage. `value` is the word as the shell passes it on, `raw` keeps its backslashes
+ * (Windows separators), `glob` says an unquoted wildcard or brace is in it, `redirect` is the
+ * operator when the word is a redirection's target.
+ */
 function tokenizeShell(seg) {
   const tokens = [];
   let i = 0;
-  while (i < seg.length) {
-    while (i < seg.length && /\s/.test(seg[i])) i += 1;
-    if (i >= seg.length) break;
-    let value = '';
-    let hasDynamic = false;
-    let quoted = false;
-    let inSingle = false;
-    let inDouble = false;
+  const readWord = () => {
+    const word = { value: '', raw: '', glob: false, quoted: false };
+    let quote = '';
     while (i < seg.length) {
       const ch = seg[i];
-      if (inSingle) {
-        if (ch === "'") { inSingle = false; i += 1; continue; }
-        value += ch;
+      if (quote ? ch === quote : (ch === "'" || ch === '"')) {
+        quote = quote ? '' : ch;
+        word.quoted = true;
         i += 1;
         continue;
       }
-      if (inDouble) {
-        if (ch === '\\' && i + 1 < seg.length) {
-          const next = seg[i + 1];
-          if (next === '"' || next === '\\' || next === '$' || next === '`') {
-            value += next;
-          } else {
-            value += ch + next;
-          }
-          i += 2;
-          continue;
-        }
-        if (ch === '"') { inDouble = false; i += 1; continue; }
-        if (ch === '$' || ch === '`') hasDynamic = true;
-        value += ch;
-        i += 1;
-        continue;
-      }
-      if (/\s/.test(ch)) break;
-      if (ch === '\\' && i + 1 < seg.length) {
-        value += seg[i + 1];
+      if (ch === '\\' && quote !== "'" && i + 1 < seg.length) {
+        word.raw += ch + seg[i + 1];
+        word.value += (quote && !/["\\$`]/.test(seg[i + 1]) ? ch : '') + seg[i + 1];
         i += 2;
         continue;
       }
-      if (ch === "'") { inSingle = true; quoted = true; i += 1; continue; }
-      if (ch === '"') { inDouble = true; quoted = true; i += 1; continue; }
-      if (ch === '$' || ch === '`') hasDynamic = true;
-      value += ch;
+      if (!quote) {
+        if (/[\s<>]/.test(ch)) break;
+        if (/[*?[{]/.test(ch) && !(ch === '{' && seg[i - 1] === '$')) word.glob = true;
+      }
+      word.value += ch;
+      word.raw += ch;
       i += 1;
     }
-    if (!quoted && STANDALONE_REDIR_RE.test(value)) {
-      // Skip redirection operator and the following word
+    return word;
+  };
+  while (i < seg.length) {
+    if (/\s/.test(seg[i])) { i += 1; continue; }
+    REDIR_OP_RE.lastIndex = i;
+    const op = REDIR_OP_RE.exec(seg);
+    if (op) {
+      i += op[0].length;
       while (i < seg.length && /\s/.test(seg[i])) i += 1;
-      let rs = false;
-      let rd = false;
-      while (i < seg.length) {
-        const ch = seg[i];
-        if (rs) { if (ch === "'") rs = false; i += 1; continue; }
-        if (ch === '\\' && i + 1 < seg.length) { i += 2; continue; }
-        if (rd) { if (ch === '"') rd = false; i += 1; continue; }
-        if (/\s/.test(ch)) break;
-        if (ch === "'") rs = true;
-        else if (ch === '"') rd = true;
-        i += 1;
-      }
+      const target = readWord();
+      if (op[0] !== '<<') tokens.push({ ...target, redirect: op[0] });
       continue;
     }
-    if (!quoted && ATTACHED_REDIR_RE.test(value)) {
-      continue;
-    }
-    tokens.push({ value, hasDynamic, quoted });
+    const word = readWord();
+    if (!word.quoted && /^\d+$/.test(word.value) && /[<>]/.test(seg[i] || '')) continue; // the 2 of 2>file
+    tokens.push(word);
   }
   return tokens;
 }
 
+function verbOf(tokens) {
+  return tokens.length ? path.basename(tokens[0].value).toLowerCase().replace(/\.exe$/, '') : '';
+}
+
+/** Takes assignments and wrappers off the front; `dirs` are the directories a wrapper changes to. */
 function stripCommandPrefix(tokens) {
+  const dirs = [];
+  let xargs = false;
   let idx = 0;
   while (idx < tokens.length) {
-    while (idx < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx].value)) idx += 1;
-    if (idx < tokens.length && path.basename(tokens[idx].value) === 'sudo') {
-      idx += 1;
-      while (idx < tokens.length) {
-        const v = tokens[idx].value;
-        if (v === '--') { idx += 1; break; }
-        if (!v.startsWith('-') || v === '-') break;
-        if (SUDO_VALUE_FLAGS.has(v)) { idx += 2; continue; }
-        idx += 1;
-      }
-      continue;
-    }
-    break;
-  }
-  return tokens.slice(idx);
-}
-
-function applyCdTarget(tokens, effectiveCwd, root) {
-  if (!tokens.length || path.basename(tokens[0].value) !== 'cd') return null;
-  let idx = 1;
-  while (idx < tokens.length && (tokens[idx].value === '-L' || tokens[idx].value === '-P' || tokens[idx].value === '--')) {
-    const prev = tokens[idx].value;
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx].value)) { idx += 1; continue; }
+    const name = verbOf(tokens.slice(idx, idx + 1));
+    if (!Object.hasOwn(COMMAND_WRAPPERS, name)) break;
+    const { values = [], dir = [], operands = 0 } = COMMAND_WRAPPERS[name];
+    if (name === 'xargs') xargs = true;
     idx += 1;
-    if (prev === '--') break;
+    while (idx < tokens.length && /^-./.test(tokens[idx].value)) {
+      const v = tokens[idx].value;
+      idx += 1;
+      if (v === '--') break;
+      if (name === 'command' && /^-[vV]+$/.test(v)) return { prefix: tokens, tokens: [], dirs, xargs };
+      const eq = v.indexOf('=');
+      if (eq !== -1 && dir.includes(v.slice(0, eq))) dirs.push({ value: v.slice(eq + 1), raw: '' });
+      if (!values.includes(v)) continue;
+      if (dir.includes(v) && idx < tokens.length) dirs.push(tokens[idx]);
+      idx += 1;
+    }
+    idx += operands;
   }
-  if (idx >= tokens.length) return os.homedir();
-  const target = tokens[idx];
-  const val = target.value;
-  if (val === '~') return os.homedir();
-  if (target.hasDynamic || val === '-' || val.includes('$') || val.includes('`')) return root;
-  if (val.startsWith('~/')) return path.resolve(os.homedir(), val.slice(2));
-  return path.resolve(effectiveCwd, val);
+  const prefix = tokens.slice(0, idx);
+  const rest = tokens.slice(idx);
+  if (verbOf(rest) !== 'git') return { prefix, tokens: rest, dirs, xargs };
+
+  // git grep and git ls-files walk a tree like the search verbs do; -C is where they start
+  let at = 1;
+  while (at < rest.length && /^-./.test(rest[at].value)) {
+    if (rest[at].value === '-C' && rest[at + 1]) dirs.push(rest[at + 1]);
+    at += GIT_VALUE_FLAGS.has(rest[at].value) ? 2 : 1;
+  }
+  const sub = rest[at] ? rest[at].value : '';
+  const walks = sub === 'grep' || sub === 'ls-files';
+  return { prefix, tokens: walks ? [{ value: `git ${sub}`, raw: '' }, ...rest.slice(at + 1)] : rest, dirs, xargs };
 }
 
-function parseOptionDrivenArgs(args, shortValueFlags, longValueFlags, options = {}) {
+/** What the checks ask about one pipeline stage: the command that really runs, and where. */
+function resolveStage(stageSeg, effectiveCwd, ctx) {
+  const words = tokenizeShell(stageSeg);
+  const redirects = words.filter((t) => t.redirect);
+  const { prefix, tokens, dirs, xargs } = stripCommandPrefix(words.filter((t) => !t.redirect));
+  const cwd = dirs.reduce((base, tok) => resolveSearchTarget(tok, base, ctx).path, effectiveCwd);
+  return { prefix, tokens, redirects, xargs, cwd, verb: verbOf(tokens), args: tokens.slice(1) };
+}
+
+function isDirectory(p) {
+  try { return fs.statSync(p).isDirectory(); } catch { return false; }
+}
+
+/** Directory after a cd or pushd stage, null when the stage is neither. An unknown target counts as the root. */
+function applyCdTarget({ verb, args, cwd }, ctx) {
+  if (!CD_VERBS.has(verb)) return null;
+  const target = args.find((t) => t.value === '-' || !/^-/.test(t.value));
+  if (!target) return verb === 'cd' || verb === 'chdir' ? os.homedir() : ctx.root;
+  if (target.value === '-' || /^\+\d+$/.test(target.value)) return ctx.root;
+  const resolved = resolveSearchTarget(target, cwd, ctx);
+  return resolved.partial ? ctx.root : resolved.path;
+}
+
+function parseOptionDrivenArgs(args, shortValueFlags, longValueFlags) {
   const positionals = [];
   const parsedFlags = [];
   let afterDoubleDash = false;
   for (let i = 0; i < args.length; i += 1) {
     const tok = args[i];
     const v = tok.value;
-    if (!afterDoubleDash && options.stopAt && options.stopAt.has(v)) break;
     if (!afterDoubleDash && v === '--') {
       afterDoubleDash = true;
       continue;
@@ -947,7 +1057,7 @@ function parseOptionDrivenArgs(args, shortValueFlags, longValueFlags, options = 
         if (shortValueFlags.has(sc)) {
           if (j + 1 < v.length) {
             const attached = v.slice(j + 1);
-            parsedFlags.push({ flag, val: attached, valTok: { value: attached, hasDynamic: tok.hasDynamic, quoted: tok.quoted }, tok });
+            parsedFlags.push({ flag, val: attached, valTok: { value: attached, raw: '', glob: tok.glob }, tok });
           } else {
             const nextTok = i + 1 < args.length ? args[i + 1] : null;
             if (nextTok) i += 1;
@@ -969,305 +1079,301 @@ function matchesNeedle(val, needle) {
   return needle === 'keys' ? EXCLUDE_KEYS_RE.test(val) : EXCLUDE_PRIVATE_RE.test(val);
 }
 
+const FIND_PATTERN_TESTS = new Set(['-path', '-ipath', '-name', '-iname', '-wholename', '-iwholename', '-regex', '-iregex', '-lname', '-ilname']);
+const isGitExclude = (tok) => /^:(?:[!^]|\(exclude\))/.test(tok.value);
+
+/** Does this flag leave a directory out? rg's --glob does only when it starts with `!`. */
+function isExclusionFlag(verb, pf) {
+  if (RG_FAMILY_VERBS.has(verb) && ['--glob', '--iglob', '-g'].includes(pf.flag)) return String(pf.val || '').trim().startsWith('!');
+  return Object.hasOwn(VERB_SPECS, verb) && (VERB_SPECS[verb].exclude || []).includes(pf.flag);
+}
+
 function hasExclusionFor(verb, args, parsedFlags, needle) {
-  if (RG_FAMILY_VERBS.has(verb)) {
-    for (const pf of parsedFlags) {
-      if (pf.flag === '--glob' || pf.flag === '--iglob' || pf.flag === '-g') {
-        const val = String(pf.val || '').trim();
-        if (val.startsWith('!') && matchesNeedle(val.slice(1), needle)) return true;
-      } else if (pf.flag === '--ignore-dir' || pf.flag === '--exclude-dir' || pf.flag === '--exclude') {
-        if (matchesNeedle(pf.val, needle)) return true;
-      }
-    }
-    return false;
-  }
-  if (GREP_FAMILY_VERBS.has(verb)) {
-    for (const pf of parsedFlags) {
-      if (pf.flag === '--exclude-dir' || pf.flag === '--exclude') {
-        if (matchesNeedle(pf.val, needle)) return true;
-      }
-    }
-    return false;
-  }
-  if (verb === 'fd' || verb === 'fdfind') {
-    for (const pf of parsedFlags) {
-      if (pf.flag === '-E' || pf.flag === '--exclude') {
-        if (matchesNeedle(pf.val, needle)) return true;
-      }
-    }
-    return false;
-  }
-  if (verb === 'tree') {
-    for (const pf of parsedFlags) {
-      if (pf.flag === '-I') {
-        if (matchesNeedle(pf.val, needle)) return true;
-      }
-    }
-    return false;
-  }
-  if (verb === 'du') {
-    for (const pf of parsedFlags) {
-      if (pf.flag === '--exclude') {
-        if (matchesNeedle(pf.val, needle)) return true;
-      }
-    }
-    return false;
-  }
-  if (verb === 'ls') {
-    for (const pf of parsedFlags) {
-      if (pf.flag === '-I' || pf.flag === '--ignore' || pf.flag === '--hide') {
-        if (matchesNeedle(pf.val, needle)) return true;
-      }
-    }
-    return false;
-  }
   if (verb === 'find') {
-    for (let i = 0; i < args.length; i += 1) {
-      const cur = args[i].value;
-      const next = i + 1 < args.length ? args[i + 1].value : '';
-      const next2 = i + 2 < args.length ? args[i + 2].value : '';
-      const next3 = i + 3 < args.length ? args[i + 3].value : '';
-      if ((cur === '-not' || cur === '!') && (next === '-path' || next === '-ipath' || next === '-name' || next === '-iname' || next === '-wholename' || next === '-iwholename')) {
-        if (matchesNeedle(next2, needle)) return true;
-      }
-      if ((cur === '-path' || cur === '-ipath' || cur === '-name' || cur === '-iname' || cur === '-wholename' || cur === '-iwholename') &&
-          (next2 === '-prune' || next3 === '-prune')) {
-        if (matchesNeedle(next, needle)) return true;
-      }
-    }
-    return false;
+    return args.some((tok, i) => {
+      const at = (n) => (args[i + n] ? args[i + n].value : '');
+      if (!FIND_PATTERN_TESTS.has(tok.value) || !matchesNeedle(at(1), needle)) return false;
+      return at(-1) === '-not' || at(-1) === '!' || at(2) === '-prune' || at(3) === '-prune';
+    });
   }
-  return false;
+  if (verb.startsWith('git ')) return args.some((tok) => isGitExclude(tok) && matchesNeedle(tok.value, needle));
+  return parsedFlags.some((pf) => isExclusionFlag(verb, pf) && matchesNeedle(pf.val, needle));
 }
 
-function resolveSearchTarget(tok, baseCwd, root) {
-  const raw = tok.value;
-  if (tok.hasDynamic || raw.includes('$') || raw.includes('`')) return path.resolve(root);
-  let expanded = raw;
-  if (expanded === '~') expanded = os.homedir();
-  else if (expanded.startsWith('~/')) expanded = path.resolve(os.homedir(), expanded.slice(2));
-
-  if (/[*?[]/.test(expanded)) {
-    const isAbs = expanded.startsWith('/') || /^[A-Za-z]:[\\/]/.test(expanded);
-    const sepRe = /[\\/]/;
-    const parts = expanded.split(sepRe);
-    const wildIdx = parts.findIndex((p) => /[*?[]/.test(p));
-    const prefixParts = wildIdx === -1 ? parts : parts.slice(0, wildIdx);
-    if (isAbs) {
-      const joined = prefixParts.join('/');
-      if (!joined) return path.resolve('/');
-      if (/^[A-Za-z]:$/.test(joined)) return path.resolve(`${joined}/`);
-      return path.resolve(joined.startsWith('/') ? joined : `/${joined}`);
-    }
-    const relPrefix = prefixParts.length ? prefixParts.join('/') : '.';
-    return path.resolve(baseCwd, relPrefix);
-  }
-  return path.resolve(baseCwd, expanded);
+function expandBraces(text) {
+  const m = /^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/s.exec(text);
+  if (!m) return [text];
+  return m[2].split(',').slice(0, 20).flatMap((part) => expandBraces(m[1] + part + m[3])).slice(0, 200);
 }
 
-function resolveRecursiveTargets(verb, args, pipeIndex) {
+/**
+ * One path word against its directory: { path, glob, unknown, partial }. An unknown variable at the
+ * front is taken as the workspace root (unknown); one further in stays as text (partial).
+ */
+function resolveSearchTarget(tok, baseCwd, ctx) {
+  let expanded = (process.platform === 'win32' && tok.raw ? tok.raw : tok.value)
+    .replace(/^~(?=[\\/]|$)/, () => os.homedir())
+    .replace(/\$(?:HOME\b|\{HOME\})/g, () => os.homedir())
+    .replace(/\$(?:PWD\b|\{PWD\})/g, () => baseCwd);
+  const lead = /^\$(?:\{[^}]*\}|\w+|.)/.exec(expanded);
+  if (lead) expanded = ctx.root + expanded.slice(lead[0].length);
+  return {
+    path: path.resolve(baseCwd, expanded),
+    glob: Boolean(tok.glob) || /[*?[]/.test(baseCwd),
+    unknown: Boolean(lead),
+    partial: /\$[\w{]/.test(expanded),
+  };
+}
+
+const pathParts = (p) => p.split(/[\\/]+/).filter(Boolean);
+
+function matchesPart(pattern, name, glob) {
+  if (pattern.toLowerCase() === name.toLowerCase()) return true;
+  if (!glob || !/[*?[]/.test(pattern)) return false;
+  if (name.startsWith('.') && !pattern.startsWith('.')) return false; // the shell skips dot names
+  const source = pattern.replace(/\*+|\?|\[[!^]?[^\]]+\]|[\s\S]/g, (m) => {
+    if (m[0] === '*') return '.*';
+    if (m === '?') return '.';
+    if (m.length === 1) return escapeReg(m);
+    const negated = /^\[[!^]/.test(m);
+    return `[${negated ? '^' : ''}${m.slice(negated ? 2 : 1, -1).replace(/[\\\]^[]/g, '\\$&')}]`;
+  });
+  try { return new RegExp(`^${source}$`, 'i').test(name); } catch { return true; }
+}
+
+/**
+ * How a path, wildcards included, stands to a protected directory: 'inside' (rest = what follows),
+ * 'self', 'above' (depth = levels down to it), or null.
+ */
+function reachOf(target, glob, protectedDir) {
+  const t = pathParts(target);
+  const d = pathParts(protectedDir);
+  const walk = (i, j) => {
+    if (j === d.length) return i === t.length ? { kind: 'self', depth: 0 } : { kind: 'inside', rest: t.slice(i) };
+    if (i === t.length) return { kind: 'above', depth: d.length - j };
+    if (glob && t[i] === '**') return walk(i, j + 1) || walk(i + 1, j);
+    return matchesPart(t[i], d[j], glob) ? walk(i + 1, j + 1) : null;
+  };
+  return walk(0, 0);
+}
+
+/** Every protected directory a path word touches. guessUnknown: a variable inside the path may be any name. */
+function reachedZones(tok, baseCwd, ctx, guessUnknown = false) {
+  const variants = tok.glob ? expandBraces(tok.value) : [tok.value];
+  return variants.flatMap((value) => {
+    const target = resolveSearchTarget(variants.length > 1 ? { value, glob: true } : tok, baseCwd, ctx);
+    if (guessUnknown && target.partial) {
+      target.path = target.path.replace(/\$(?:\{[^}]*\}|\w+)/g, '*');
+      target.glob = true;
+    }
+    return ctx.zones
+      .map((zone) => ({ zone, reach: reachOf(target.path, target.glob, zone.dir), glob: target.glob, unknown: target.unknown }))
+      .filter((hit) => hit.reach);
+  });
+}
+
+const HERE = { value: '.', raw: '.' };
+
+/**
+ * What a search, walk or copy verb is given: its path words (never its pattern or its exclusions),
+ * whether it descends and how deep, and `named`, all words it may open. Null for any other verb.
+ */
+function resolveRecursiveTargets({ verb, args, xargs, cwd }, pipeIndex) {
   if (verb === 'find') {
     let i = 0;
-    while (i < args.length) {
-      const v = args[i].value;
-      if (v === '-H' || v === '-L' || v === '-P' || /^-O\d*$/.test(v)) { i += 1; continue; }
-      if (v === '-D') { i += 2; continue; }
-      break;
-    }
-    const paths = [];
-    while (i < args.length) {
-      const v = args[i].value;
-      if (v.startsWith('-') || v === '(' || v === '!' || v === ',') break;
-      paths.push(args[i]);
-      i += 1;
-    }
+    while (i < args.length && /^-(?:[HLPD]|O\d*)$/.test(args[i].value)) i += args[i].value === '-D' ? 2 : 1;
+    const start = i;
+    while (i < args.length && !/^(?:-|[(!,]$)/.test(args[i].value)) i += 1;
+    const paths = args.slice(start, i);
+    const at = args.findIndex((t) => t.value === '-maxdepth');
+    const opens = args.some((t) => /^-(?:exec|ok)/.test(t.value));
     return {
       isRecursive: true,
-      pathTokens: paths.length ? paths : [{ value: '.', hasDynamic: false, quoted: false }],
-      parsedFlags: [],
+      pathTokens: paths.length ? paths : [HERE],
+      named: args.filter((t, n) => !(n && FIND_PATTERN_TESTS.has(args[n - 1].value))),
+      parsedFlags: args.slice(0, 1).map((t) => ({ flag: t.value.replace(/^-(?=(?:version|help)$)/, '--') })),
       baseOverride: null,
+      maxDepth: at === -1 || opens ? Infinity : Number(args[at + 1] && args[at + 1].value),
     };
   }
 
-  if (GREP_FAMILY_VERBS.has(verb)) {
-    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, GREP_SHORT_VALUE_FLAGS, GREP_LONG_VALUE_FLAGS);
-    const isRecursive = parsedFlags.some((pf) => (
-      pf.flag === '-r' ||
-      pf.flag === '-R' ||
-      pf.flag === '--recursive' ||
-      pf.flag === '--dereference-recursive' ||
-      ((pf.flag === '-d' || pf.flag === '--directories') && pf.val === 'recurse')
-    ));
-    if (!isRecursive) return { isRecursive: false, pathTokens: [], parsedFlags, baseOverride: null };
-    const hasExplicitPattern = parsedFlags.some((pf) => pf.flag === '-e' || pf.flag === '--regexp' || pf.flag === '-f' || pf.flag === '--file');
-    let pathTokens = hasExplicitPattern ? positionals : positionals.slice(1);
-    if (!pathTokens.length && pipeIndex === 0) {
-      pathTokens = [{ value: '.', hasDynamic: false, quoted: false }];
+  const spec = Object.hasOwn(VERB_SPECS, verb) ? VERB_SPECS[verb] : null;
+  if (!spec) return null;
+  const cut = spec.stopAt ? args.findIndex((t) => spec.stopAt.has(t.value)) : -1;
+  let own = cut === -1 ? args : args.slice(0, cut);
+  // tar's first word may be its options without a dash
+  if (verb === 'tar' && own.length && /^[A-Za-z]+$/.test(own[0].value)) own = [{ value: `-${own[0].value}`, raw: '' }, ...own.slice(1)];
+  const { positionals, parsedFlags } = parseOptionDrivenArgs(own, spec.short, spec.long);
+  const has = (...flags) => parsedFlags.some((pf) => flags.includes(pf.flag));
+  const valueToken = (pf) => pf.valTok || { value: String(pf.val), raw: '' };
+
+  let words = spec.pattern && !has(...spec.pattern) ? positionals.slice(1) : positionals;
+  if (verb === 'zip') { // everything after -x is left out
+    const x = own.findIndex((t) => t.value === '-x');
+    if (x !== -1) {
+      own.slice(x + 1).forEach((t) => parsedFlags.push({ flag: '-x', val: t.value }));
+      words = words.filter((t) => own.indexOf(t) < x);
     }
-    return { isRecursive: true, pathTokens, parsedFlags, baseOverride: null };
   }
+  const named = [
+    ...words.filter((t) => !(verb.startsWith('git ') && isGitExclude(t))),
+    ...parsedFlags.filter((pf) => pf.val && !isExclusionFlag(verb, pf) && !(spec.pattern && TEXT_VALUE_FLAGS.has(pf.flag))).map(valueToken),
+    ...(cut === -1 ? [] : args.slice(cut)),
+  ];
+  const isRecursive = !spec.recursive || has(...spec.recursive)
+    || parsedFlags.some((pf) => (pf.flag === '-d' || pf.flag === '--directories') && pf.val === 'recurse');
 
-  if (RG_FAMILY_VERBS.has(verb)) {
-    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, RG_SHORT_VALUE_FLAGS, RG_LONG_VALUE_FLAGS);
-    const hasExplicitPattern = parsedFlags.some((pf) => pf.flag === '-e' || pf.flag === '--regexp' || pf.flag === '-f' || pf.flag === '--file');
-    let pathTokens = hasExplicitPattern ? positionals : positionals.slice(1);
-    if (!pathTokens.length && pipeIndex === 0) {
-      pathTokens = [{ value: '.', hasDynamic: false, quoted: false }];
+  let pathTokens = words;
+  let baseOverride = null;
+  if (spec.copies) {
+    if (spec.output === 'last' && !has('-t', '--target-directory')) pathTokens = words.slice(0, -1);
+    if (spec.output === 'first') pathTokens = words.slice(1);
+    pathTokens = pathTokens.filter((t) => !/^[^\\/]{2,}:/.test(t.value)); // host:path is another machine
+    if (verb === 'tar') { // each -C counts for the words after it
+      const dirs = parsedFlags.filter((pf) => (pf.flag === '-C' || pf.flag === '--directory') && pf.val);
+      pathTokens = pathTokens.map((t) => {
+        const before = dirs.filter((pf) => own.indexOf(pf.tok) < own.indexOf(t)).pop();
+        return before ? { ...t, base: valueToken(before) } : t;
+      });
     }
-    return { isRecursive: true, pathTokens, parsedFlags, baseOverride: null };
-  }
-
-  if (verb === 'fd' || verb === 'fdfind') {
-    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, FD_SHORT_VALUE_FLAGS, FD_LONG_VALUE_FLAGS, {
-      stopAt: new Set(['-x', '--exec', '-X', '--exec-batch']),
-    });
-    const explicitSearchPaths = [];
-    let baseOverride = null;
-    for (const pf of parsedFlags) {
-      if (pf.flag === '--search-path' && pf.val) {
-        explicitSearchPaths.push(pf.valTok || { value: pf.val, hasDynamic: pf.val.includes('$') || pf.val.includes('`'), quoted: false });
-      } else if (pf.flag === '--base-directory' && pf.val) {
-        baseOverride = pf.valTok || { value: pf.val, hasDynamic: pf.val.includes('$') || pf.val.includes('`'), quoted: false };
-      }
+  } else {
+    if (verb === 'fd' || verb === 'fdfind') {
+      const base = parsedFlags.find((pf) => pf.flag === '--base-directory' && pf.val);
+      if (base) baseOverride = valueToken(base);
+      pathTokens = [...parsedFlags.filter((pf) => pf.flag === '--search-path' && pf.val).map(valueToken), ...words];
     }
-    let pathTokens = [...explicitSearchPaths, ...positionals.slice(1)];
-    if (!pathTokens.length) {
-      pathTokens = baseOverride ? [baseOverride] : [{ value: '.', hasDynamic: false, quoted: false }];
-    }
-    return { isRecursive: true, pathTokens, parsedFlags, baseOverride };
+    // git also takes revisions and patterns there: only what is on disk narrows the walk
+    if (verb.startsWith('git ')) pathTokens = words.filter((t) => fs.existsSync(path.resolve(cwd, t.value)));
+    // rg reads a piped stdin instead of the directory; grep -r walks the directory all the same.
+    // Behind xargs the names come from the pipe.
+    const readsStdin = xargs || (RG_FAMILY_VERBS.has(verb) && pipeIndex > 0);
+    if (!pathTokens.length && !readsStdin) pathTokens = [HERE];
   }
 
-  if (verb === 'tree') {
-    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, TREE_SHORT_VALUE_FLAGS, TREE_LONG_VALUE_FLAGS);
-    return {
-      isRecursive: true,
-      pathTokens: positionals.length ? positionals : [{ value: '.', hasDynamic: false, quoted: false }],
-      parsedFlags,
-      baseOverride: null,
-    };
-  }
-
-  if (verb === 'du') {
-    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, DU_SHORT_VALUE_FLAGS, DU_LONG_VALUE_FLAGS);
-    return {
-      isRecursive: true,
-      pathTokens: positionals.length ? positionals : [{ value: '.', hasDynamic: false, quoted: false }],
-      parsedFlags,
-      baseOverride: null,
-    };
-  }
-
-  if (verb === 'ls') {
-    const { positionals, parsedFlags } = parseOptionDrivenArgs(args, LS_SHORT_VALUE_FLAGS, LS_LONG_VALUE_FLAGS);
-    const isRecursive = parsedFlags.some((pf) => pf.flag === '-R' || pf.flag === '--recursive');
-    if (!isRecursive) return { isRecursive: false, pathTokens: [], parsedFlags, baseOverride: null };
-    return {
-      isRecursive: true,
-      pathTokens: positionals.length ? positionals : [{ value: '.', hasDynamic: false, quoted: false }],
-      parsedFlags,
-      baseOverride: null,
-    };
-  }
-
-  return { isRecursive: false, pathTokens: [], parsedFlags: [], baseOverride: null };
+  const depth = parsedFlags.filter((pf) => (spec.depth || []).includes(pf.flag)).pop();
+  const totalOnly = verb === 'du' && has('-s', '--summarize');
+  return { isRecursive, pathTokens, named, parsedFlags, baseOverride, maxDepth: totalOnly ? 0 : Number(depth ? depth.val : Infinity) };
 }
 
-function checkRecursiveSearchStage(stageSeg, pipeIndex, effectiveCwd, ctx) {
-  const rawTokens = tokenizeShell(stageSeg);
-  const tokens = stripCommandPrefix(rawTokens);
-  if (!tokens.length) return null;
-  const verb = path.basename(tokens[0].value).toLowerCase();
-  if (!ALWAYS_RECURSIVE_VERBS.has(verb) && !GREP_FAMILY_VERBS.has(verb) && verb !== 'ls') return null;
-
-  const args = tokens.slice(1);
-  const { isRecursive, pathTokens, parsedFlags, baseOverride } = resolveRecursiveTargets(verb, args, pipeIndex);
-  if (!isRecursive || !pathTokens.length) return null;
-
-  const baseCwd = baseOverride ? resolveSearchTarget(baseOverride, effectiveCwd, ctx.root) : effectiveCwd;
-  const hasKeysExclude = hasExclusionFor(verb, args, parsedFlags, 'keys');
-  const hasPrivateExclude = hasExclusionFor(verb, args, parsedFlags, 'private');
+function checkRecursiveSearchStage(stage, pipeIndex, feedsXargs, ctx) {
+  const { verb, args, cwd } = stage;
+  const targets = resolveRecursiveTargets(stage, pipeIndex);
+  if (!targets || !targets.isRecursive) return null;
+  // Tracked names alone are no content; handed on to a reader they are a walk
+  if (verb === 'git ls-files' && !feedsXargs) return null;
+  const { pathTokens, parsedFlags, baseOverride } = targets;
+  const spec = VERB_SPECS[verb] || {};
+  if (parsedFlags.some((pf) => ['--version', '--help', ...(spec.info || [])].includes(pf.flag))) return null;
+  const maxDepth = feedsXargs || Number.isNaN(targets.maxDepth) ? Infinity : targets.maxDepth;
+  const baseCwd = baseOverride ? resolveSearchTarget(baseOverride, cwd, ctx).path : cwd;
+  // git reads tracked files only, and keys/ is never tracked
+  const trackedOnly = verb.startsWith('git ') && !parsedFlags.some((pf) => pf.flag === '--no-index' || pf.flag === '--no-exclude-standard');
 
   for (const tok of pathTokens) {
-    const dir = resolveSearchTarget(tok, baseCwd, ctx.root);
-    if (isInside(dir, ctx.keysDir)) {
-      return { decision: 'deny', reason: '[vault] Direct shell search/walk inside keys/ is blocked.' };
+    const base = tok.base ? resolveSearchTarget(tok.base, baseCwd, ctx).path : baseCwd;
+    for (const { zone, reach, glob, unknown } of reachedZones(tok, base, ctx, true)) {
+      if (trackedOnly && zone.needle === 'keys') continue;
+      if (reach.kind === 'inside' || (reach.kind === 'self' && !glob)) return zone.deny;
+      if (spec.copies && unknown && reach.kind === 'above') continue; // `cp -r "$SRC" x`: no sign of the root
+      if (maxDepth <= reach.depth) continue;
+      if (!hasExclusionFor(verb, args, parsedFlags, zone.needle)) return { decision: 'deny', reason: SHELL_RECURSIVE_DENY_REASON };
     }
-    if (isInside(dir, ctx.personalPrivate) || isInside(dir, ctx.conversationsPrivate)) {
-      return { decision: 'deny', reason: '[privacy] Shell search/walk inside private workspace directories is blocked.' };
-    }
-    if (ctx.trust === 'guest' && (!isInside(dir, ctx.root) || ctx.hostPaths.some((hp) => isInside(dir, hp) || isInside(hp, dir)))) {
-      return { decision: 'deny', reason: '[guest] Shell search/walk outside this guest workspace is blocked.' };
-    }
-    const needsKeysExclude = isInside(ctx.keysDir, dir);
-    const needsPrivateExclude = isInside(ctx.personalPrivate, dir) || isInside(ctx.conversationsPrivate, dir);
-    if ((needsKeysExclude && !hasKeysExclude) || (needsPrivateExclude && !hasPrivateExclude)) {
-      return { decision: 'deny', reason: SHELL_RECURSIVE_DENY_REASON };
+    if (ctx.trust === 'guest' && !spec.copies) {
+      const full = resolveSearchTarget(tok, base, ctx).path;
+      const wild = full.search(/[*?[{]/);
+      const dir = wild === -1 ? full : path.dirname(`${full.slice(0, wild)}x`);
+      if (!isInside(dir, ctx.root) || ctx.hostPaths.some((hp) => isInside(dir, hp) || isInside(hp, dir))) {
+        return { decision: 'deny', reason: '[guest] Shell search/walk outside this guest workspace is blocked.' };
+      }
     }
   }
   return null;
 }
 
-function stripExclusionFlagsForKeysCheck(stageSeg) {
-  const rawTokens = tokenizeShell(stageSeg);
-  const tokens = stripCommandPrefix(rawTokens);
-  if (!tokens.length) return stageSeg;
-  const verb = path.basename(tokens[0].value).toLowerCase();
-  if (!ALWAYS_RECURSIVE_VERBS.has(verb) && !GREP_FAMILY_VERBS.has(verb) && verb !== 'ls') {
-    return stageSeg;
+/** The ways one word can name a path: whole, after a flag letter, `=` or `@`, or spelled out inside a longer text. */
+function pathCandidates({ value, glob, redirect }, cwd) {
+  const whole = [];
+  if (redirect !== '<<<' && !/\s/.test(value)) {
+    whole.push(value);
+    if (/^-[A-Za-z]./.test(value)) whole.push(value.slice(2));
+    const tail = /[=@](.+)$/.exec(value);
+    if (tail) whole.push(tail[1].replace(/^@/, ''));
   }
-  const hasSecretsRef = (s) => /secrets\.json/i.test(String(s || ''));
-  let out = stageSeg;
-  const esc = (s) => escapeReg(s);
+  const inText = value.split(/[\s"'=(),;<>`|&]+/).filter((w) => /[^\\/]/.test(w) && /keys|private/i.test(cwd + w));
+  return [...whole.map((v) => ({ value: v, raw: '', glob, whole: true })), ...inText.map((v) => ({ value: v, raw: '' }))];
+}
 
-  if (GREP_FAMILY_VERBS.has(verb) || RG_FAMILY_VERBS.has(verb)) {
-    out = out.replace(/(?:^|\s)--(?:exclude-dir|exclude|ignore-dir)(?:=|\s+)(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
-      hasSecretsRef(m) ? m : ' '
-    ));
-  }
-  if (RG_FAMILY_VERBS.has(verb)) {
-    out = out.replace(/(?:^|\s)(?:--glob|--iglob|-g)(?:=|\s+)(?:"![^"]*"|'![^']*'|![^\s]+)/gi, (m) => (
-      hasSecretsRef(m) ? m : ' '
-    ));
-  }
-  if (verb === 'fd' || verb === 'fdfind') {
-    out = out.replace(/(?:^|\s)(?:--exclude(?:=|\s+)|-E\s*)(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
-      hasSecretsRef(m) ? m : ' '
-    ));
-  }
-  if (verb === 'tree') {
-    out = out.replace(/(?:^|\s)-I\s*(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
-      hasSecretsRef(m) ? m : ' '
-    ));
-  }
-  if (verb === 'du') {
-    out = out.replace(/(?:^|\s)--exclude(?:=|\s+)(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
-      hasSecretsRef(m) ? m : ' '
-    ));
-  }
-  if (verb === 'ls') {
-    out = out.replace(/(?:^|\s)(?:--ignore|--hide|-I)(?:=|\s+)(?:"[^"]*"|'[^']*'|[^\s]+)/gi, (m) => (
-      hasSecretsRef(m) ? m : ' '
-    ));
-  }
-  if (verb === 'find') {
-    const args = tokens.slice(1);
-    for (let i = 0; i < args.length; i += 1) {
-      const cur = args[i].value;
-      const next = i + 1 < args.length ? args[i + 1].value : '';
-      const next2 = i + 2 < args.length ? args[i + 2].value : '';
-      if ((cur === '-not' || cur === '!') &&
-          (next === '-path' || next === '-ipath' || next === '-name' || next === '-iname' || next === '-wholename' || next === '-iwholename') &&
-          !hasSecretsRef(next2)) {
-        out = out.replace(new RegExp(`(?:${esc(cur)})\\s+${esc(next)}\\s+["']?${esc(next2)}["']?`, 'g'), ' ');
-      }
-      if ((cur === '-path' || cur === '-ipath' || cur === '-name' || cur === '-iname' || cur === '-wholename' || cur === '-iwholename') &&
-          !hasSecretsRef(next) &&
-          (next2 === '-prune' || (i + 3 < args.length && args[i + 3].value === '-prune'))) {
-        out = out.replace(new RegExp(`${esc(cur)}\\s+["']?${esc(next)}["']?`, 'g'), ' ');
+/** Does any word of the stage open something in a protected directory? */
+function checkProtectedPaths(stage, stageSeg, pipeIndex, ctx) {
+  const { prefix, args, tokens, redirects, verb, cwd } = stage;
+  const targets = resolveRecursiveTargets(stage, pipeIndex);
+  const words = [...prefix, ...(targets ? targets.named : tokens), ...redirects];
+  // A -C or --directory of the command itself moves the paths beside it
+  const bases = [cwd];
+  args.forEach((t, i) => {
+    if ((t.value === '-C' || t.value === '--directory') && args[i + 1]) bases.push(resolveSearchTarget(args[i + 1], cwd, ctx).path);
+  });
+  const importer = ALLOWED_KEYS_SEG_RE.test(stageSeg.replace(/^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*/, ''));
+  const listsGlobbed = (verb === 'ls' || verb === 'dir') && !args.some((t) => /^-[A-Za-z]*d|^--directory$/.test(t.value));
+
+  for (const word of words) {
+    const raw = word.raw || word.value;
+    const spellings = raw.includes('\\') ? [word, { ...word, value: raw.replace(/\\+/g, '/') }] : [word];
+    for (const base of bases) {
+      for (const cand of spellings.flatMap((w) => pathCandidates(w, base))) {
+        for (const { zone, reach, glob } of reachedZones(cand, base, ctx)) {
+          if (reach.kind === 'self' && cand.whole && (glob ? listsGlobbed : DIR_VERBS.has(verb))) return zone.deny;
+          if (reach.kind !== 'inside') continue;
+          if (zone.needle === 'keys' && reach.rest.length === 1) {
+            if (/^AGENTS\.md(?:[.,:;!?\])]+\d*)*$/i.test(reach.rest[0])) continue;
+            if (importer && !matchesPart(reach.rest[0], 'secrets.json', glob)) continue;
+          }
+          return zone.deny;
+        }
       }
     }
   }
-  return out;
+  return null;
+}
+
+/** No command runs from inside a protected directory: every plain name there would be one of its files. */
+function checkStartDirectory(cwd, ctx) {
+  const hit = ctx.zones.find((zone) => {
+    const reach = reachOf(cwd, true, zone.dir);
+    return reach && reach.kind !== 'above';
+  });
+  return hit ? hit.deny : null;
+}
+
+/** `if`, `then`, `do`, `!`, `name() {` … off the front, up to a ( ) or { } group. */
+function stripShellKeywords(seg) {
+  let rest = seg;
+  while (!unwrapShellGroup(rest)) {
+    const m = SHELL_KEYWORD_RE.exec(rest);
+    if (!m) break;
+    rest = rest.slice(m[0].length);
+  }
+  return rest;
+}
+
+/** Command texts nested in a stage: its substitutions, and a here-document where a shell reads it. */
+function nestedCommandsOf(stageSeg, stage, runsStdin, ctx) {
+  const { subs, docs } = ctx.nested;
+  const commands = [...stageSeg.matchAll(/\$_S(\d+)_/g)].map((m) => subs[m[1]] || '');
+  const texts = [...stageSeg.matchAll(/<<_D(\d+)_/g)].map((m) => docs[m[1]]).filter(Boolean);
+  for (const doc of texts) {
+    if (runsStdin) {
+      commands.push(doc.body);
+    } else if (!doc.literal) {
+      const from = subs.length;
+      liftNested(doc.body, ctx.nested, 0, 'doc');
+      commands.push(...subs.slice(from));
+    }
+  }
+  if (runsStdin) commands.push(...stage.redirects.filter((t) => t.redirect === '<<<').map((t) => t.value));
+  // Otherwise the text is data; it may still be a script, so a protected path spelled out in it counts
+  stage.redirects.push(...texts.map((doc) => ({ value: doc.body, raw: '', redirect: '<<<' })));
+  return commands;
 }
 
 function checkShellCommand(cmd, initialCwd, ctx, depth = 0) {
@@ -1275,88 +1381,45 @@ function checkShellCommand(cmd, initialCwd, ctx, depth = 0) {
     return { decision: 'deny', reason: '[privacy] Nested shell wrapper/subshell depth limit exceeded.' };
   }
   let effectiveCwd = path.resolve(initialCwd);
-  const clauses = splitTopLevelClauses(cmd);
-  for (const clause of clauses) {
-    const pipeline = splitTopLevelPipes(clause);
-    if (pipeline.length === 1 && !unwrapShellGroup(pipeline[0])) {
-      const cdTokens = stripCommandPrefix(tokenizeShell(pipeline[0]));
-      const nextCwd = applyCdTarget(cdTokens, effectiveCwd, ctx.root);
-      if (nextCwd !== null) {
-        const subs = extractCommandSubstitutions(pipeline[0]);
-        for (const sub of subs) {
-          const subDeny = checkShellCommand(sub, effectiveCwd, ctx, depth + 1);
-          if (subDeny) return subDeny;
-        }
-        effectiveCwd = nextCwd;
-        const seg = pipeline[0].replace(/^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*/, '');
-        const stripped = seg.replace(KEYS_AGENTS_MD_RE, '');
-        if (mentionsWorkspaceKeys(stripped, ctx.root)) {
-          const directSecrets = mentionsWorkspaceSecrets(seg, ctx.root);
-          if (directSecrets || !ALLOWED_KEYS_SEG_RE.test(seg)) {
-            return {
-              decision: 'deny',
-              reason: '[vault] Direct shell access to keys/ is blocked. Only `node .joserah/tools/secret.js --import ...` or `secret-scan.js` may touch keys/ (never keys/secrets.json directly).',
-            };
-          }
-        }
-        continue;
-      }
-    }
+  for (const { text: clause, op } of splitTopLevelClauses(liftNested(cmd, ctx.nested).text)) {
+    const pipeline = splitTopLevelPipes(clause).map((text) => {
+      const seg = stripShellKeywords(text);
+      const group = unwrapShellGroup(seg);
+      const own = group ? group.rest : seg; // after a group only its redirections follow
+      return { group, seg: own, stage: resolveStage(own, effectiveCwd, ctx) };
+    });
+    const runsStdin = pipeline.some(({ stage }) => SHELL_WRAPPER_VERBS.has(stage.verb) || stage.xargs);
 
-    for (let pipeIndex = 0; pipeIndex < pipeline.length; pipeIndex += 1) {
-      const stageSeg = pipeline[pipeIndex];
-      const group = unwrapShellGroup(stageSeg);
+    for (const [pipeIndex, { group, seg, stage }] of pipeline.entries()) {
       if (group) {
         const groupDeny = checkShellCommand(group.inner, effectiveCwd, ctx, depth + 1);
         if (groupDeny) return groupDeny;
-        if (group.rest) {
-          const restDirect = checkDirectVaultAndPrivate(group.rest);
-          if (restDirect) return restDirect;
-          const restSubs = extractCommandSubstitutions(group.rest);
-          for (const sub of restSubs) {
-            const subDeny = checkShellCommand(sub, effectiveCwd, ctx, depth + 1);
-            if (subDeny) return subDeny;
-          }
-          const restStripped = group.rest.replace(KEYS_AGENTS_MD_RE, '');
-          if (mentionsWorkspaceKeys(restStripped, ctx.root) || mentionsWorkspaceSecrets(group.rest, ctx.root)) {
-            return {
-              decision: 'deny',
-              reason: '[vault] Direct shell access to keys/ is blocked. Only `node .joserah/tools/secret.js --import ...` or `secret-scan.js` may touch keys/ (never keys/secrets.json directly).',
-            };
-          }
-        }
-        continue;
       }
-
-      const subs = extractCommandSubstitutions(stageSeg);
-      for (const sub of subs) {
-        const subDeny = checkShellCommand(sub, effectiveCwd, ctx, depth + 1);
-        if (subDeny) return subDeny;
+      for (const nested of nestedCommandsOf(seg, stage, runsStdin, ctx)) {
+        const nestedDeny = checkShellCommand(nested, effectiveCwd, ctx, depth + 1);
+        if (nestedDeny) return nestedDeny;
       }
-
-      const seg = stageSeg.replace(/^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*/, '');
-      const stripped = stripExclusionFlagsForKeysCheck(seg).replace(KEYS_AGENTS_MD_RE, '');
-      if (mentionsWorkspaceKeys(stripped, ctx.root) || mentionsWorkspaceSecrets(seg, ctx.root)) {
-        const directSecrets = mentionsWorkspaceSecrets(seg, ctx.root);
-        if (directSecrets || !ALLOWED_KEYS_SEG_RE.test(seg)) {
-          return {
-            decision: 'deny',
-            reason: '[vault] Direct shell access to keys/ is blocked. Only `node .joserah/tools/secret.js --import ...` or `secret-scan.js` may touch keys/ (never keys/secrets.json directly).',
-          };
-        }
-      }
-      const inlineCmd = extractShellWrapperCommand(stageSeg);
+      const pathDeny = checkProtectedPaths(stage, seg, pipeIndex, ctx);
+      if (pathDeny) return pathDeny;
+      const inlineCmd = extractShellWrapperCommand(stage.tokens);
       if (inlineCmd !== null) {
-        const directDeny = checkDirectVaultAndPrivate(inlineCmd);
-        if (directDeny) return directDeny;
-        const wrapDeny = checkShellCommand(inlineCmd, effectiveCwd, ctx, depth + 1);
-        if (wrapDeny) return wrapDeny;
+        const inlineDeny = checkDirectVaultAndPrivate(inlineCmd) || checkShellCommand(inlineCmd, stage.cwd, ctx, depth + 1);
+        if (inlineDeny) return inlineDeny;
       }
-      const recDeny = checkRecursiveSearchStage(stageSeg, pipeIndex, effectiveCwd, ctx);
+      const feedsXargs = pipeline.slice(pipeIndex + 1).some((later) => later.stage.xargs);
+      const recDeny = checkRecursiveSearchStage(stage, pipeIndex, feedsXargs, ctx);
       if (recDeny) return recDeny;
-      if (ctx.trust === 'guest' && GUEST_CMD_RE.test(seg)) {
+      if (ctx.trust === 'guest' && GUEST_CMD_RE.test([stage.verb, ...stage.args.map((t) => t.value)].join(' '))) {
         return { decision: 'deny', reason: '[guest] Machine-control command is blocked in a guest workspace.' };
       }
+    }
+
+    const nextCwd = pipeline.length === 1 ? applyCdTarget(pipeline[0].stage, ctx) : null;
+    // A directory that is not there leaves the shell where it was, unless && stops the rest
+    if (nextCwd !== null && (op === '&&' || /[*?[]/.test(nextCwd) || isDirectory(nextCwd))) {
+      const startDeny = checkStartDirectory(nextCwd, ctx);
+      if (startDeny) return startDeny;
+      effectiveCwd = nextCwd;
     }
   }
   return null;
@@ -1524,11 +1587,19 @@ function handlePreToolUse(root, sessionCwd, input) {
       root: path.resolve(root),
       trust,
       hostPaths,
-      keysDir: path.resolve(keysDir),
-      personalPrivate: path.resolve(personalPrivate),
-      conversationsPrivate: path.resolve(conversationsPrivate),
+      nested: { subs: [], docs: [] },
+      zones: [
+        { dir: path.resolve(keysDir), needle: 'keys', deny: VAULT_DENY },
+        { dir: path.resolve(personalPrivate), needle: 'private', deny: PRIVACY_DENY },
+        { dir: path.resolve(conversationsPrivate), needle: 'private', deny: PRIVACY_DENY },
+      ],
     };
-    const shellDeny = checkShellCommand(cmd, path.resolve(sessionCwd), ctx);
+    // The tool may name its own directory for the command
+    const ownCwd = [args.Cwd, args.cwd].find((v) => typeof v === 'string' && v.trim());
+    const startCwd = ownCwd ? normalizePathArg(ownCwd, sessionCwd) : path.resolve(sessionCwd);
+    const startDeny = checkStartDirectory(startCwd, ctx);
+    if (startDeny) return startDeny;
+    const shellDeny = checkShellCommand(cmd, startCwd, ctx);
     if (shellDeny) return shellDeny;
     return { decision: 'allow' };
   }
