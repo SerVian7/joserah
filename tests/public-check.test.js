@@ -166,6 +166,14 @@ test('ordinary text passes: example and noreply mail, a plain owner mark, code t
   assert.strictEqual(r.status, 0, r.stderr);
 });
 
+test('long lines are judged quickly', (t) => {
+  const s = setup(t);
+  stage(s, 'a.md', 'some words here '.repeat(1500) + '\n');
+  const start = Date.now();
+  assert.strictEqual(s.check(['staged']).status, 0);
+  assert.ok(Date.now() - start < 10000, `took ${Date.now() - start} ms`);
+});
+
 test('a secret written as a literal in code stops it', (t) => {
   const s = setup(t);
   stage(s, 'a.js', 'const password = ' + q('s3cr3t-9real') + ';\nconst k = ' + q(key()) + ';\n');

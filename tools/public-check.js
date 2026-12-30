@@ -116,9 +116,11 @@ const QUOTES = [
   new RegExp(`(?<![\\w$])\\(\\s*owner\\b[^()"“«]{0,80}?${WORDS}`, 'i'),
   // the quotation first, then the mark
   new RegExp(`${WORDS}${INNER}*["”»][\\s.]*\\(\\s*owner\\b`, 'i'),
-  // `Owner: "…"` with a date on the line
-  new RegExp(`(?<=^(?=.*${DAY}).*?)\\bowner\\b\\s*:\\s*${WORDS}`, 'i'),
 ];
+
+// `Owner: "…"` counts when the line also carries a date. Two steps: as one pattern it is quadratic.
+const LABEL = new RegExp(`\\bowner\\b\\s*:\\s*${WORDS}`, 'i');
+const DATED = new RegExp(DAY);
 
 const MAIL = /[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu;
 function privateMail(line) {
@@ -146,10 +148,8 @@ let hits = 0;
 function judge(names, where, line, { file = '', named = false } = {}) {
   const report = (kind, term) => { hits++; console.error(`public-check: ${where}: ${kind} "${term}"`); };
   if (!named) for (const term of nameHits(line, names)) report('private name', term);
-  for (const re of QUOTES) {
-    const m = re.exec(line);
-    if (m) { report('quoted words', redact(line.slice(m.index).trim().slice(0, 80)).text); break; }
-  }
+  const quote = QUOTES.map((re) => re.exec(line)).find(Boolean) || (DATED.test(line) && LABEL.exec(line));
+  if (quote) report('quoted words', redact(line.slice(quote.index).trim().slice(0, 80)).text);
   for (const term of privateMail(line)) report('mail address', term);
   for (const term of secretHits(line, file)) report('secret', term);
 }
