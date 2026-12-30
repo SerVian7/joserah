@@ -11,6 +11,15 @@ mechanism. If a contribution contains a real name, a real company, a real
 credential, a real file path from your machine, or the contents of your own
 workspace, it will be closed rather than edited down.
 
+The same holds for the owner and for every commit message. A decision is written
+as its content, its date and "owner": never quoted words, a private fact, or a
+pointer to a chat, a session or a private record. `docs/status.md` holds the
+decisions in force, not how they were reached.
+
+`tools/public-check.js` stops a commit or a push that breaks this. Switch it on
+once in every clone: `git config core.hooksPath .githooks`. The names it looks
+for live in the maintainer's own private workspace, never here.
+
 Placeholders are `{{UPPER_SNAKE}}`. Use them.
 
 ## How

@@ -119,7 +119,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, src);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), src.text);
   let cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 43);
+  assert.strictEqual(cfg.promptVersion, 45);
   assert.strictEqual(cfg.promptSha256, prompt.promptSha(src.text));
 
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), 'untouched\n');
@@ -127,7 +127,7 @@ test('installPrompt writes the file and records version + sha; recordOnly leaves
   prompt.installPrompt(dir, other, { recordOnly: true });
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), 'untouched\n');
   cfg = readCfg(dir);
-  assert.strictEqual(cfg.promptVersion, 43);
+  assert.strictEqual(cfg.promptVersion, 45);
 });
 
 // ---- refresh-prompt.js -------------------------------------------------------
@@ -143,15 +143,15 @@ test('refresh-prompt: a current workspace is left alone (action none)', (t) => {
 
 test('refresh-prompt: installs a newer prompt from the marketplace clone and records it', (t) => {
   const dir = freshWs(t);
-  const configDir = fakeMarketplace(t, 44);
+  const configDir = fakeMarketplace(t, 999);
   const r = runTool('refresh-prompt.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } });
   assert.strictEqual(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.strictEqual(out.action, 'install');
   assert.strictEqual(out.source.kind, 'marketplace');
-  assert.strictEqual(out.source.version, 44);
-  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 44/);
-  assert.strictEqual(readCfg(dir).promptVersion, 44);
+  assert.strictEqual(out.source.version, 999);
+  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /prompt-version 999/);
+  assert.strictEqual(readCfg(dir).promptVersion, 999);
   // Second run: nothing left to do.
   const again = JSON.parse(runTool('refresh-prompt.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } }).stdout);
   assert.strictEqual(again.action, 'none');
@@ -160,19 +160,19 @@ test('refresh-prompt: installs a newer prompt from the marketplace clone and rec
 test('refresh-prompt --dry-run reports the install without writing', (t) => {
   const dir = freshWs(t);
   const before = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
-  const r = runTool('refresh-prompt.js', [dir, '--dry-run'], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 44) } });
+  const r = runTool('refresh-prompt.js', [dir, '--dry-run'], { env: { CLAUDE_CONFIG_DIR: fakeMarketplace(t, 999) } });
   assert.strictEqual(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.strictEqual(out.action, 'install');
   assert.strictEqual(out.dryRun, true);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), before);
-  assert.notStrictEqual(readCfg(dir).promptVersion, 44);
+  assert.notStrictEqual(readCfg(dir).promptVersion, 999);
 });
 
 test('refresh-prompt refuses a hand-edited AGENTS.md with exit 2, and --force replaces it keeping the old text', (t) => {
   const dir = freshWs(t);
   fs.appendFileSync(path.join(dir, 'AGENTS.md'), '\nmy own rule\n');
-  const configDir = fakeMarketplace(t, 44);
+  const configDir = fakeMarketplace(t, 999);
   const refused = runTool('refresh-prompt.js', [dir], { env: { CLAUDE_CONFIG_DIR: configDir } });
   assert.strictEqual(refused.status, 2, refused.stdout + refused.stderr);
   const out = JSON.parse(refused.stdout);
@@ -187,7 +187,7 @@ test('refresh-prompt refuses a hand-edited AGENTS.md with exit 2, and --force re
   assert.match(f.saved, /^AGENTS\.md\.replaced-\d{4}-\d{2}-\d{2}$/);
   assert.match(fs.readFileSync(path.join(dir, f.saved), 'utf8'), /my own rule/);
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /my own rule/);
-  assert.strictEqual(readCfg(dir).promptVersion, 44);
+  assert.strictEqual(readCfg(dir).promptVersion, 999);
 });
 
 test('refresh-prompt on a pre-versioning workspace: byte-identical is recorded, different is refused', (t) => {
@@ -262,7 +262,7 @@ test('pluginVersions reads the installed plugin and the marketplace clone, null 
 
 test('prompt v19 carries the claim-line obligations, the role default, the vault, and names no third-party skill', () => {
   const text = fs.readFileSync(TEMPLATE, 'utf8');
-  assert.strictEqual(prompt.readPromptVersion(text), 43);
+  assert.strictEqual(prompt.readPromptVersion(text), 45);
   // 0.30.9 (prompt v42): the §5 orchestrate cell is routing only; the crew default, the Tracker and page rules live in the skill.
   const orch = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'orchestrate', 'SKILL.md'), 'utf8');
   assert.ok(orch.includes('On by default (owner, 2026-11-23)'), 'skill (v31): the crew is on by default (owner, 2026-11-23)');

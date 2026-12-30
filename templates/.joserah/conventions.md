@@ -56,6 +56,9 @@ it is and under what conditions it holds. It lives on the page of its subject.
   and by nothing else — with any other separator the rest of the line is read as the first field's
   value; and nothing may sit between a claim line and its field lines — the block ends at the first
   line that is not a field, so a claim sentence wrapped onto a second line loses every field under it.
+- **In a repository others can read**: `by: owner` and the date are the whole source of a decision. No quoted
+  words, no name, no private fact, no pointer to a chat, a session or a private record; those stay in the
+  workspace's own notes. `docs/status.md` there holds the decisions in force; the superseded ones are in git.
 - **Supersession**: a refuted claim is never deleted. Its text is wrapped in `~~…~~` and it gets a
   `superseded:` field naming the successor.
 

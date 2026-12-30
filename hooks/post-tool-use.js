@@ -70,7 +70,7 @@ function projectLine(command, input) {
 
   const name = path.basename(top);
   let line = `[project] ${name} — HEAD ${h} "${subject}". Update its record: docs/status.md "Last change: ${h} · ${date} · ${subject}", ` +
-    'decisions as [decision] (strike the superseded), measurements to the device\'s page';
+    'decisions as [decision] (strike the superseded; if others can read the repository: date and "owner" only, no quoted words, no names), measurements to the device\'s page';
   const origin = git(top, 'remote', 'get-url', 'origin');
   if (origin) {
     const { normaliseRepo, projectPages } = require('../templates/memory/tools/project-drift');

@@ -1,4 +1,4 @@
-<!-- joserah:prompt-version 43 -->
+<!-- joserah:prompt-version 45 -->
 # AGENTS.md — Joserah
 
 > The same in every Joserah workspace; the plugin replaces it; never hand-edit it. Also injected at session
@@ -55,7 +55,8 @@ silently or swap in a weaker alternative.
 (backed up): config.json · directives.md · conventions.md · learned.md · principles.md · agent.md (owner's overlay) · tools/ (owner code) · desk/ · knowledge/ · personal/ (read on demand). `.gitignore` and `.claude/settings.json` are the plugin's.
 
 **A knowledge file is a record, not a conversation.** A fact lives in the record of what it is *about*, not of who said it. A
-project's `docs/status.md` and its shared-memory page (frontmatter `repo: <remote url>`) carry `Last change: <short hash> · <YYYY-MM-DD HH:MM> <tz> · <subject>`.
+project's `docs/status.md` and its shared-memory page (frontmatter `repo: <remote url>`) carry `Last change: <short hash> · <YYYY-MM-DD HH:MM> <tz> · <subject>`. **In a repository others can read**, code, docs, tests and commit messages
+hold only the project's current decisions, each with its date and "owner": never the owner's words, a name, a private fact or a pointer to a chat or a private record. The words stay in this workspace.
 
 **A load-bearing fact is a claim line:** `- [measurement|calculation|decision|estimate] <subject> -> <value>`, with
 `condition:` (mandatory for a measurement), `date:`, `by:` and `source:` under it. Every number is one of those kinds, never `[fact]`
